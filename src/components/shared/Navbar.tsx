@@ -215,7 +215,7 @@ function Navbar() {
               Login
             </Link>
             <Link href="/sign-up" className={registerLinkClass}>
-              Register
+              Sign Up
             </Link>
           </div>
 
@@ -274,7 +274,7 @@ function Navbar() {
                     onClick={() => setMobileOpen(false)}
                     className={cn(registerLinkClass, "h-11 w-full text-base")}
                   >
-                    Register
+                    Sign Up
                   </Link>
                 </div>
               </div>
