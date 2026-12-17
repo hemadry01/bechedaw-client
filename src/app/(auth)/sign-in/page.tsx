@@ -24,16 +24,12 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
   type AuthUser,
-  findUserByEmail,
-  normalizeEmail,
-  saveUser,
   setSession,
-  verifyCredentialUser,
 } from "@/lib/client-auth";
 import { cn } from "@/lib/utils";
+import { signIn } from "@/lib/auth-client";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
 type FieldName = "email" | "password";
 type FieldErrors = Partial<Record<FieldName, string>>;
@@ -61,61 +57,12 @@ type GoogleIdentity = {
   };
 };
 
-type GoogleProfile = {
-  sub?: string;
-  name?: string;
-  email?: string;
-  email_verified?: boolean;
-  picture?: string;
-};
-
 declare global {
   interface Window {
     google?: GoogleIdentity;
   }
 }
 
-let googleScriptPromise: Promise<void> | null = null;
-
-function loadGoogleIdentityScript(): Promise<void> {
-  if (typeof window === "undefined") {
-    return Promise.reject(
-      new Error("Google sign-in is only available in the browser.")
-    );
-  }
-
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (googleScriptPromise) return googleScriptPromise;
-
-  googleScriptPromise = new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-
-    script.onload = () => {
-      if (window.google?.accounts?.oauth2) {
-        resolve();
-      } else {
-        googleScriptPromise = null;
-        reject(new Error("Google Sign-In failed to initialize."));
-      }
-    };
-
-    script.onerror = () => {
-      googleScriptPromise = null;
-      reject(
-        new Error(
-          "Could not load Google Sign-In. Check your connection and try again."
-        )
-      );
-    };
-
-    document.head.appendChild(script);
-  });
-
-  return googleScriptPromise;
-}
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -159,7 +106,6 @@ const SigninPage = () => {
     null
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = React.useState(false);
 
   function validateField(field: FieldName): string | undefined {
     if (field === "email") {
@@ -188,7 +134,7 @@ const SigninPage = () => {
     setErrors((prev) => ({ ...prev, [field]: validateField(field) }));
   }
 
-  function completeSignIn(user: AuthUser, provider: "credentials" | "google") {
+  function completeSignIn(user: AuthUser, provider: "credentials" ) {
     setSession({
       userId: user.id,
       email: user.email,
@@ -222,28 +168,21 @@ const SigninPage = () => {
     setIsSubmitting(true);
 
     try {
-      const existingUser = findUserByEmail(email);
+     const { data, error } = await signIn.email({
+       email: email.trim().toLowerCase(),
+       password,
+       rememberMe: true,
+       callbackURL: "/",
+     });
 
-      if (!existingUser) {
-        setErrors({ email: "No account found with this email address." });
-        return;
-      }
+     if(error){
+      setNoticeMessage(error.message || "Invalid email or password.");
+      return;
+     }
+     setSuccessMessage("Signed in successfully. Redirecting...");
 
-      if (!existingUser.passwordHash) {
-        setNoticeMessage(
-          "This account uses Google sign-in. Choose “Sign in with Google” to continue."
-        );
-        return;
-      }
-
-      const verifiedUser = await verifyCredentialUser(email, password);
-
-      if (!verifiedUser) {
-        setErrors({ password: "Incorrect password. Please try again." });
-        return;
-      }
-
-      completeSignIn(verifiedUser, "credentials");
+     router.push("/");
+     router.refresh();
     } catch {
       setNoticeMessage("Unable to sign in right now. Please try again.");
     } finally {
@@ -251,122 +190,10 @@ const SigninPage = () => {
     }
   }
 
-  async function handleGoogleTokenResponse(response: GoogleTokenResponse) {
-    try {
-      if (response.error || !response.access_token) {
-        throw new Error(
-          response.error_description ||
-            "Google sign-in was cancelled. Please try again."
-        );
-      }
-
-      const profileResponse = await fetch(
-        "https://www.googleapis.com/oauth2/v3/userinfo",
-        {
-          headers: {
-            Authorization: `Bearer ${response.access_token}`,
-          },
-        }
-      );
-
-      if (!profileResponse.ok) {
-        throw new Error(
-          "Could not load your Google profile. Please try again."
-        );
-      }
-
-      const profile = (await profileResponse.json()) as GoogleProfile;
-
-      if (!profile.email || profile.email_verified === false) {
-        throw new Error("Your Google account email could not be verified.");
-      }
-
-      const normalizedEmail = normalizeEmail(profile.email);
-      const existingUser = findUserByEmail(normalizedEmail);
-      let user: AuthUser;
-
-      if (existingUser) {
-        user = {
-          ...existingUser,
-          name:
-            existingUser.name ||
-            profile.name?.trim() ||
-            normalizedEmail.split("@")[0],
-          avatarUrl: existingUser.avatarUrl ?? profile.picture,
-        };
-        saveUser(user);
-      } else {
-        user = {
-          id: profile.sub || `google-${Date.now()}`,
-          name: profile.name?.trim() || normalizedEmail.split("@")[0],
-          email: normalizedEmail,
-          role: "BUY",
-          provider: "google",
-          avatarUrl: profile.picture,
-          createdAt: new Date().toISOString(),
-        };
-        saveUser(user);
-      }
-
-      completeSignIn(user, "google");
-    } catch (error) {
-      setNoticeMessage(
-        error instanceof Error
-          ? error.message
-          : "Google sign-in failed. Please try again."
-      );
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  }
+  
 
   async function handleGoogleSignIn() {
-    setErrors({});
-    setNoticeMessage(null);
-    setSuccessMessage(null);
-
-    if (!GOOGLE_CLIENT_ID) {
-      setNoticeMessage(
-        "Google sign-in is not configured. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID to .env.local and restart the server."
-      );
-      return;
-    }
-
-    setIsGoogleLoading(true);
-
-    try {
-      await loadGoogleIdentityScript();
-
-      const oauth2 = window.google?.accounts?.oauth2;
-      if (!oauth2) {
-        throw new Error("Google Sign-In is unavailable right now.");
-      }
-
-      const tokenClient = oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: "openid email profile",
-        callback: (response) => {
-          void handleGoogleTokenResponse(response);
-        },
-        error_callback: (error) => {
-          setIsGoogleLoading(false);
-          if (error.type === "popup_closed") return;
-          setNoticeMessage(
-            error.message ||
-              "Google sign-in was cancelled. Please try again."
-          );
-        },
-      });
-
-      tokenClient.requestAccessToken({ prompt: "select_account" });
-    } catch (error) {
-      setIsGoogleLoading(false);
-      setNoticeMessage(
-        error instanceof Error
-          ? error.message
-          : "Google sign-in could not be started."
-      );
-    }
+  
   }
 
   return (
@@ -414,7 +241,7 @@ const SigninPage = () => {
               </Alert>
             )}
 
-            <Button
+            {/* <Button
               type="button"
               variant="outline"
               onClick={() => void handleGoogleSignIn()}
@@ -427,7 +254,7 @@ const SigninPage = () => {
                 <GoogleIcon className="size-[18px]" />
               )}
               {isGoogleLoading ? "Connecting to Google..." : "Sign in with Google"}
-            </Button>
+            </Button> */}
 
             <div
               className="my-5 flex items-center gap-3"
@@ -534,7 +361,7 @@ const SigninPage = () => {
 
               <Button
                 type="submit"
-                disabled={isSubmitting || isGoogleLoading}
+                disabled={isSubmitting }
                 className={cn(
                   "h-10 w-full rounded-lg bg-brand text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark"
                 )}
