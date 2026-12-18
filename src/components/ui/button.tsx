@@ -39,15 +39,36 @@ const buttonVariants = cva(
   }
 )
 
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants>
+
+/**
+ * Base UI expects `nativeButton` to be `false` when the rendered element is not a
+ * native `<button>` (e.g. `<Link>` or `<a>`), otherwise it warns about losing native
+ * button semantics. Default to that automatically unless a caller sets it explicitly.
+ */
+function resolveNativeButton(render: ButtonProps["render"], nativeButton?: boolean) {
+  if (nativeButton !== undefined) {
+    return nativeButton
+  }
+  if (!render || typeof render !== "object") {
+    return undefined
+  }
+  return render.type === "button"
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
+  nativeButton,
+  render,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonProps) {
   return (
     <ButtonPrimitive
       data-slot="button"
+      render={render}
+      nativeButton={resolveNativeButton(render, nativeButton)}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

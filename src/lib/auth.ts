@@ -14,4 +14,14 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  user: {
+    additionalFields: {
+      role: {
+        type: ["BUY", "SELL"],
+        required: false,
+        defaultValue: "BUY",
+        input: true,
+      },
+    },
+  },
 });

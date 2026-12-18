@@ -318,11 +318,11 @@ const SignupPage = () => {
     try {
     
         const { data, error } = await authClient.signUp.email({
-          name,
+          name: name.trim(),
           email: normalizedEmail,
           password,
           image: profileImage ?? undefined,
-          
+          role: role,
         });
 
          if (error) {

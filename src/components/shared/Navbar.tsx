@@ -3,9 +3,30 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { MenuIcon, SearchIcon } from "lucide-react";
+import {
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  MenuIcon,
+  Package,
+  SearchIcon,
+  Settings,
+  Store,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   InputGroup,
   InputGroupAddon,
@@ -19,6 +40,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { signOut, useSession } from "@/lib/auth-client";
+import { getDashboardPath, getRoleLabel, getUserRole } from "@/lib/user-role";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
@@ -182,9 +205,204 @@ const registerButtonClass =
 const loginLinkClass = cn(buttonVariants({ variant: "outline" }), loginButtonClass);
 const registerLinkClass = cn(buttonVariants({ variant: "default" }), registerButtonClass);
 
+function UserAvatar({
+  name,
+  image,
+  className,
+}: {
+  name?: string | null;
+  image?: string | null;
+  className?: string;
+}) {
+  return (
+    <Avatar
+      className={cn(
+        "size-9 border border-slate-200 bg-brand-soft ring-2 ring-white",
+        className
+      )}
+    >
+      {image ? (
+        <AvatarImage src={image} alt={name ? `${name}'s profile picture` : "Profile picture"} />
+      ) : null}
+      <AvatarFallback className="bg-brand-soft text-brand">
+        <UserRound className="size-[18px]" aria-hidden="true" />
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
+type MenuUser = {
+  name: string;
+  email: string;
+  image?: string | null;
+  role?: string | null;
+};
+
+const menuItemClass =
+  "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-ink focus:bg-brand-soft focus:text-brand";
+
+function UserMenu({
+  user,
+  isSigningOut,
+  onSignOut,
+}: {
+  user: MenuUser;
+  isSigningOut: boolean;
+  onSignOut: () => void;
+}) {
+  const role = getUserRole(user.role);
+  const isSeller = role === "SELL";
+  const dashboardHref = getDashboardPath(role);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Open account menu for ${user.name}`}
+            className="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pr-2.5 pl-1 shadow-[0_1px_2px_rgba(15,28,45,0.04)] transition-colors outline-none hover:border-brand/40 hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-brand/25 data-[popup-open]:border-brand/50 data-[popup-open]:bg-brand-soft"
+          >
+            <UserAvatar
+              name={user.name}
+              image={user.image}
+              className="size-8 ring-0"
+            />
+            <span className="hidden max-w-[120px] truncate text-sm font-semibold text-ink lg:inline">
+              {user.name}
+            </span>
+            <ChevronDown
+              className="size-4 text-slate-500 transition-transform group-data-[popup-open]:rotate-180"
+              aria-hidden="true"
+            />
+          </button>
+        }
+      />
+      <DropdownMenuContent
+        align="end"
+        sideOffset={10}
+        className="w-64 min-w-64 rounded-xl border border-slate-200/80 bg-white p-1.5 text-ink shadow-[0_18px_50px_-20px_rgba(15,28,45,0.35)] ring-0"
+      >
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="p-1.5 font-normal text-ink">
+            <div className="flex items-start gap-3">
+              <UserAvatar
+                name={user.name}
+                image={user.image}
+                className="size-10 ring-0"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-ink">
+                  {user.name}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {user.email}
+                </p>
+                <span className="mt-1.5 inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                  {getRoleLabel(role)}
+                </span>
+              </div>
+            </div>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+
+        <DropdownMenuSeparator className="bg-slate-100" />
+
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            render={<Link href={dashboardHref} />}
+            className={menuItemClass}
+          >
+            <LayoutDashboard
+              className="size-4 text-brand"
+              aria-hidden="true"
+            />
+            Dashboard
+          </DropdownMenuItem>
+          {isSeller && (
+            <DropdownMenuItem
+              render={<Link href="/dashboard/listings" />}
+              className={menuItemClass}
+            >
+              <Store className="size-4 text-brand" aria-hidden="true" />
+              My Listings
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            render={<Link href="/dashboard/orders" />}
+            className={menuItemClass}
+          >
+            <Package className="size-4 text-brand" aria-hidden="true" />
+            My Orders
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            render={<Link href="/dashboard/settings" />}
+            className={menuItemClass}
+          >
+            <Settings className="size-4 text-brand" aria-hidden="true" />
+            Profile Settings
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+
+        <DropdownMenuSeparator className="bg-slate-100" />
+
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={isSigningOut}
+          onClick={onSignOut}
+          className="cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium"
+        >
+          <LogOut className="size-4" aria-hidden="true" />
+          {isSigningOut ? "Logging out..." : "Logout"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function MobileAccountLink({
+  href,
+  label,
+  icon: Icon,
+  onNavigate,
+}: {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  onNavigate: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-ink transition-colors outline-none hover:bg-brand-soft hover:text-brand focus-visible:ring-3 focus-visible:ring-brand/25"
+    >
+      <Icon className="size-4 text-brand" aria-hidden="true" />
+      {label}
+    </Link>
+  );
+}
+
 function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const user = session?.user;
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
+
+  async function handleSignOut() {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setMobileOpen(false);
+      setIsSigningOut(false);
+      router.push("/");
+      router.refresh();
+    }
+  }
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/95 shadow-[0_1px_2px_0_rgba(15,28,45,0.04)] backdrop-blur supports-[backdrop-filter]:bg-white/85">
@@ -211,12 +429,30 @@ function Navbar() {
           <SearchForm className="hidden w-[250px] xl:block" />
 
           <div className="hidden items-center gap-2 sm:flex">
-            <Link href="/sign-in" className={loginLinkClass}>
-              Login
-            </Link>
-            <Link href="/sign-up" className={registerLinkClass}>
-              Sign Up
-            </Link>
+            {isPending ? (
+              <div
+                className="flex items-center gap-2"
+                aria-hidden="true"
+              >
+                <div className="size-9 animate-pulse rounded-full bg-slate-100" />
+                <div className="h-4 w-20 animate-pulse rounded bg-slate-100" />
+              </div>
+            ) : user ? (
+              <UserMenu
+                user={user}
+                isSigningOut={isSigningOut}
+                onSignOut={() => void handleSignOut()}
+              />
+            ) : (
+              <>
+                <Link href="/sign-in" className={loginLinkClass}>
+                  Login
+                </Link>
+                <Link href="/sign-up" className={registerLinkClass}>
+                  Sign Up
+                </Link>
+              </>
+            )}
           </div>
 
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -262,20 +498,86 @@ function Navbar() {
                 </nav>
 
                 <div className="mt-auto flex flex-col gap-2 border-t border-slate-200/80 pt-5">
-                  <Link
-                    href="/sign-in"
-                    onClick={() => setMobileOpen(false)}
-                    className={cn(loginLinkClass, "h-11 w-full text-base")}
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    href="/sign-up"
-                    onClick={() => setMobileOpen(false)}
-                    className={cn(registerLinkClass, "h-11 w-full text-base")}
-                  >
-                    Sign Up
-                  </Link>
+                  {isPending ? null : user ? (
+                    <>
+                      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <UserAvatar
+                          name={user.name}
+                          image={user.image}
+                          className="size-10"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-ink">
+                            {user.name}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {user.email}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                          {getRoleLabel(user.role)}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <MobileAccountLink
+                          href={getDashboardPath(user.role)}
+                          label="Dashboard"
+                          icon={LayoutDashboard}
+                          onNavigate={() => setMobileOpen(false)}
+                        />
+                        {getUserRole(user.role) === "SELL" && (
+                          <MobileAccountLink
+                            href="/dashboard/listings"
+                            label="My Listings"
+                            icon={Store}
+                            onNavigate={() => setMobileOpen(false)}
+                          />
+                        )}
+                        <MobileAccountLink
+                          href="/dashboard/orders"
+                          label="My Orders"
+                          icon={Package}
+                          onNavigate={() => setMobileOpen(false)}
+                        />
+                        <MobileAccountLink
+                          href="/dashboard/settings"
+                          label="Profile Settings"
+                          icon={Settings}
+                          onNavigate={() => setMobileOpen(false)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void handleSignOut()}
+                        disabled={isSigningOut}
+                        className={cn(
+                          loginLinkClass,
+                          "h-11 w-full justify-start gap-3 px-3 text-base"
+                        )}
+                      >
+                        <LogOut className="size-4" aria-hidden="true" />
+                        {isSigningOut ? "Logging out..." : "Logout"}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href="/sign-in"
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(loginLinkClass, "h-11 w-full text-base")}
+                      >
+                        Login
+                      </Link>
+                      <Link
+                        href="/sign-up"
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(registerLinkClass, "h-11 w-full text-base")}
+                      >
+                        Sign Up
+                      </Link>
+                    </>
+                  )}
                 </div>
               </div>
             </SheetContent>
