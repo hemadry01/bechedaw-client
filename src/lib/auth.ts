@@ -8,6 +8,7 @@ const client = new MongoClient(
 const db = client.db("bechedawDB");
 
 export const auth = betterAuth({
+  baseURL: process.env.BETTER_AUTH_URL,
   database: mongodbAdapter(db, {
     client,
   }),
