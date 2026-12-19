@@ -1,29 +1,61 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { getCategories } from "@/features/category/api";
 import { CategoryCard } from "@/features/category/components/CategoryCard";
-import type { Category } from "@/features/category/types";
 
 export const metadata: Metadata = {
   title: "Categories | Bechedaw.com",
   description: "Browse popular categories on Bechedaw.com.",
 };
 
-// Static placeholder data. Replace with categories fetched from the backend.
-const POPULAR_CATEGORIES: Category[] = [
-  { id: "electronics", name: "Electronics", slug: "electronics", icon: "💻" },
-  { id: "furniture", name: "Furniture", slug: "furniture", icon: "🛋️" },
-  { id: "vehicles", name: "Vehicles", slug: "vehicles", icon: "🚗" },
-  { id: "books", name: "Books", slug: "books", icon: "📖" },
-  { id: "fashion", name: "Fashion", slug: "fashion", icon: "👕" },
-  {
-    id: "home-appliances",
-    name: "Home Appliances",
-    slug: "home-appliances",
-    icon: "🏠",
-  },
-];
+function CategoryGridSkeleton() {
+  return (
+    <ul
+      className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+      aria-hidden="true"
+    >
+      {Array.from({ length: 6 }, (_, index) => (
+        <li
+          key={index}
+          className="h-[108px] animate-pulse rounded-xl bg-[#f5f6f8]"
+        />
+      ))}
+    </ul>
+  );
+}
+
+async function PopularCategories() {
+  const categories = await getCategories().catch(() => null);
+
+  if (!categories) {
+    return (
+      <p className="mt-5 rounded-xl bg-[#f5f6f8] px-4 py-6 text-sm text-muted-foreground">
+        Categories are unavailable right now. Please try again later.
+      </p>
+    );
+  }
+
+  if (categories.length === 0) {
+    return (
+      <p className="mt-5 rounded-xl bg-[#f5f6f8] px-4 py-6 text-sm text-muted-foreground">
+        No categories available yet.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {categories.map((category) => (
+        <li key={category.id}>
+          <CategoryCard category={category} />
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function CategoriesPage() {
   return (
@@ -49,13 +81,9 @@ export default function CategoriesPage() {
           </Link>
         </div>
 
-        <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {POPULAR_CATEGORIES.map((category) => (
-            <li key={category.id}>
-              <CategoryCard category={category} />
-            </li>
-          ))}
-        </ul>
+        <Suspense fallback={<CategoryGridSkeleton />}>
+          <PopularCategories />
+        </Suspense>
       </section>
     </div>
   );
