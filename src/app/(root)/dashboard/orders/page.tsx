@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Package } from "lucide-react";
 
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,7 @@ const MyOrdersPage = () => {
     <DashboardShell
       title="My Orders"
       description="Review the orders you have placed and their status."
-      icon={Package}
+      icon="orders"
     >
       <Card className="rounded-2xl ring-slate-200/80">
         <CardHeader className="px-6 pt-2 sm:px-8">

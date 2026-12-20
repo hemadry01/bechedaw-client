@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Package,
   Settings,
+  ShoppingBag,
   Store,
   UserRound,
   type LucideIcon,
@@ -30,16 +31,31 @@ import {
 } from "@/lib/user-role";
 import { cn } from "@/lib/utils";
 
+/**
+ * Icon keys the dashboard pages can pass to the shell.
+ * Pages are Server Components, so they can only send serializable values
+ * across the boundary; the actual icon components are resolved here.
+ */
+const DASHBOARD_ICONS = {
+  buyer: ShoppingBag,
+  seller: Store,
+  listings: Store,
+  orders: Package,
+  settings: Settings,
+} satisfies Record<string, LucideIcon>;
+
+type DashboardIcon = keyof typeof DASHBOARD_ICONS;
+
 function DashboardShell({
   title,
   description,
-  icon: Icon,
+  icon,
   requiredRole,
   children,
 }: {
   title: string;
   description: string;
-  icon: LucideIcon;
+  icon: DashboardIcon;
   requiredRole?: UserRole;
   children: React.ReactNode;
 }) {
@@ -49,6 +65,7 @@ function DashboardShell({
   const user = session?.user;
   const role = getUserRole(user?.role);
   const isRoleMismatch = Boolean(requiredRole) && role !== requiredRole;
+  const Icon = DASHBOARD_ICONS[icon];
 
   React.useEffect(() => {
     if (isPending) return;

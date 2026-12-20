@@ -1,44 +1,23 @@
-import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
-
-import { DashboardShell } from "@/components/dashboard/DashboardShell";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { BuyerDashboardHeader } from "@/features/dashboard/buyer/components/BuyerDashboardHeader";
+import { BuyerStatsCards } from "@/features/dashboard/buyer/components/BuyerStatsCards";
+import { BuyerWorkspace } from "@/features/dashboard/buyer/components/BuyerWorkspace";
+import { QuickActions } from "@/features/dashboard/buyer/components/QuickActions";
+import { RecentActivity } from "@/features/dashboard/buyer/components/RecentActivity";
+import { SpendingOverview } from "@/features/dashboard/buyer/components/SpendingOverview";
 
 const BuyerDashboardPage = () => {
   return (
-    <DashboardShell
-      title="Buyer Dashboard"
-      description="Track your orders and keep your account details up to date."
-      icon={ShoppingBag}
-      requiredRole="BUY"
-    >
-      <Card className="rounded-2xl ring-slate-200/80">
-        <CardHeader className="px-6 pt-2 sm:px-8">
-          <CardTitle className="text-lg font-bold tracking-[-0.02em] text-ink">
-            Start shopping
-          </CardTitle>
-          <CardDescription>
-            Browse listings from sellers in your community and place your first
-            order.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-6 pb-8 sm:px-8">
-          <Button
-            render={<Link href="/listings" />}
-            className="h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark"
-          >
-            Browse Listings
-          </Button>
-        </CardContent>
-      </Card>
-    </DashboardShell>
+    <BuyerWorkspace>
+      <div className="flex flex-col gap-6">
+        <BuyerDashboardHeader />
+        <BuyerStatsCards />
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_288px]">
+          <SpendingOverview />
+          <QuickActions />
+        </div>
+        <RecentActivity />
+      </div>
+    </BuyerWorkspace>
   );
 };
 

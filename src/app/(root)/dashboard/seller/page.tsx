@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Store } from "lucide-react";
 
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,7 @@ const SellerDashboardPage = () => {
     <DashboardShell
       title="Seller Dashboard"
       description="Manage your listings and keep track of the orders you receive."
-      icon={Store}
+      icon="seller"
       requiredRole="SELL"
     >
       <Card className="rounded-2xl ring-slate-200/80">

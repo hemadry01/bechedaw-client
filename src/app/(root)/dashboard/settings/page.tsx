@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -22,7 +22,7 @@ const ProfileSettingsPage = () => {
     <DashboardShell
       title="Profile Settings"
       description="View and manage the details connected to your Bechedaw account."
-      icon={Settings}
+      icon="settings"
     >
       <Card className="rounded-2xl ring-slate-200/80">
         <CardHeader className="px-6 pt-2 sm:px-8">
