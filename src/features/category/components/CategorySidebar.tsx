@@ -8,7 +8,7 @@ function CategorySidebar({
   activeSlug,
 }: {
   categories: Category[];
-  activeSlug: string;
+  activeSlug?: string;
 }) {
   return (
     <aside

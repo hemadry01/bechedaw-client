@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ListingCard } from "@/features/listing/components/ListingCard";
+import { ListingsBanner } from "@/features/listing/components/ListingsBanner";
 import { STATIC_LISTINGS } from "@/features/listing/data";
 
 export const metadata: Metadata = {
@@ -18,15 +19,17 @@ const SORT_OPTIONS = [
 
 export default function ListingsPage() {
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6 md:py-10">
-      <section aria-labelledby="all-listings-heading">
+    <div className="mx-auto w-full max-w-[1240px] px-4 pb-8 sm:px-6 md:pb-10">
+      <ListingsBanner />
+
+      <section aria-labelledby="all-listings-heading" className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1
+          <h2
             id="all-listings-heading"
             className="text-xl font-bold tracking-[-0.025em] text-ink sm:text-2xl"
           >
             All Listings
-          </h1>
+          </h2>
 
           {/* TODO: wire sorting to the backend query once functionality is implemented. */}
           <div className="flex items-center gap-2">

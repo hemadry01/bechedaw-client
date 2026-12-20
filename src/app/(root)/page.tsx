@@ -1,12 +1,12 @@
 import Banner from "@/components/Banner";
+import { PopularCategoriesSection } from "@/features/category/components/PopularCategoriesSection";
 import { FeaturedListings } from "@/features/listing/components/FeaturedListings";
-import CategoriesPage from "./categories/page";
 
 export default function Home() {
   return (
     <div>
       <Banner/>
-      <CategoriesPage/>
+      <PopularCategoriesSection/>
       <FeaturedListings/>
     </div>
   );
