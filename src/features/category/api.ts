@@ -66,3 +66,12 @@ export async function getCategories(): Promise<Category[]> {
     .filter((category) => category.isActive !== false)
     .map(toCategory);
 }
+
+/** Fetches an active category by its slug, or null when it doesn't exist. */
+export async function getCategoryBySlug(
+  slug: string
+): Promise<Category | null> {
+  const categories = await getCategories();
+
+  return categories.find((category) => category.slug === slug) ?? null;
+}

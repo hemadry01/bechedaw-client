@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { cn } from "@/lib/utils";
 import type { Category } from "../types";
 
@@ -9,9 +11,10 @@ function CategoryCard({
   className?: string;
 }) {
   return (
-    <div
+    <Link
+      href={`/categories/${category.slug}`}
       className={cn(
-        "group flex h-full flex-col items-center justify-center gap-2.5 rounded-xl bg-[#f5f6f8] px-3 py-6 text-center transition-colors duration-200 hover:bg-brand-soft",
+        "group flex h-full flex-col items-center justify-center gap-2.5 rounded-xl bg-[#f5f6f8] px-3 py-6 text-center transition-colors duration-200 outline-none hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-brand/25",
         className
       )}
     >
@@ -21,7 +24,7 @@ function CategoryCard({
       <span className="text-sm font-semibold tracking-[-0.01em] text-ink">
         {category.name}
       </span>
-    </div>
+    </Link>
   );
 }
 
