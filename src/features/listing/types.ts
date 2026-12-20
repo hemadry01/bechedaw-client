@@ -22,6 +22,8 @@ export type Listing = {
   description?: string;
   /** First usable image URL from the backend, when available. */
   image?: string;
+  /** All usable image URLs from the backend, when available. */
+  images?: string[];
   price: number;
   categoryId?: string;
   condition?: string;

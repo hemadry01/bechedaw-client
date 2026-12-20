@@ -19,11 +19,14 @@ function toListing({
   status,
   createdAt,
 }: ApiListing): Listing {
+  const usableImages = images?.filter((image) => image?.trim());
+
   return {
     id: _id,
     title,
     description,
-    image: images?.find((image) => image?.trim()) || undefined,
+    image: usableImages?.[0],
+    images: usableImages?.length ? usableImages : undefined,
     price: Number.isFinite(price) ? price : 0,
     categoryId,
     condition,
@@ -67,6 +70,34 @@ export async function getListings({
   const search = limit === undefined ? "" : `?limit=${limit}`;
 
   return fetchListings(`${API_BASE_URL}/api/v1/listings${search}`);
+}
+
+/**
+ * Fetches a single listing by id.
+ * Returns null when the API has no listing for the id (404, or 400 for a
+ * malformed id), so the page can render a not-found response.
+ */
+export async function getListingById(id: string): Promise<Listing | null> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/listings/${encodeURIComponent(id)}`,
+    { headers: { Accept: "application/json" } }
+  );
+
+  if (response.status === 400 || response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch listing: ${response.status} ${response.statusText}`
+    );
+  }
+
+  const payload: ListingsResponse | { data?: ApiListing } =
+    await response.json();
+  const listing = Array.isArray(payload) ? payload[0] : payload.data;
+
+  return listing?._id && listing.title ? toListing(listing) : null;
 }
 
 /** Builds the `GET /api/v1/listings/filter` URL for one condition value. */
