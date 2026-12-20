@@ -2,12 +2,17 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { getCategories } from "@/features/category/api";
-import { CategoryCard } from "@/features/category/components/CategoryCard";
 import { CategorySidebar } from "@/features/category/components/CategorySidebar";
+import { getListings } from "@/features/listing/api";
+import {
+  ListingsGrid,
+  ListingsGridSkeleton,
+} from "@/features/listing/components/ListingsGrid";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Categories | Bechedaw.com",
-  description: "Browse popular categories on Bechedaw.com.",
+  description: "Browse all listings and categories on Bechedaw.com.",
 };
 
 function CategoriesPageSkeleton() {
@@ -25,63 +30,55 @@ function CategoriesPageSkeleton() {
         </div>
       </div>
 
-      <div className="animate-pulse">
-        <div className="h-7 w-48 rounded bg-slate-100" />
-        <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 8 }, (_, index) => (
-            <li key={index} className="h-[108px] rounded-xl bg-[#f5f6f8]" />
-          ))}
-        </ul>
+      <div className="min-w-0 animate-pulse">
+        <div className="h-7 w-40 rounded bg-slate-100" />
+        <div className="mt-5">
+          <ListingsGridSkeleton />
+        </div>
       </div>
     </div>
   );
 }
 
 async function CategoriesBrowser() {
-  const categories = await getCategories().catch(() => null);
+  const [categories, listings] = await Promise.all([
+    getCategories().catch(() => null),
+    getListings().catch(() => null),
+  ]);
 
-  if (!categories) {
-    return (
-      <p className="rounded-xl bg-[#f5f6f8] px-4 py-6 text-sm text-muted-foreground">
-        Categories are unavailable right now. Please try again later.
-      </p>
-    );
-  }
-
-  if (categories.length === 0) {
-    return (
-      <p className="rounded-xl bg-[#f5f6f8] px-4 py-6 text-sm text-muted-foreground">
-        No categories available yet.
-      </p>
-    );
-  }
+  const hasCategories = Boolean(categories?.length);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start">
-      <CategorySidebar categories={categories} />
+    <div
+      className={cn(
+        "grid gap-8",
+        hasCategories && "lg:grid-cols-[232px_minmax(0,1fr)] lg:items-start"
+      )}
+    >
+      {categories?.length ? <CategorySidebar categories={categories} /> : null}
 
-      <section aria-labelledby="all-categories-heading" className="min-w-0">
-        <div className="flex items-center justify-between gap-4">
-          <h1
-            id="all-categories-heading"
-            className="text-xl font-bold tracking-[-0.025em] text-ink sm:text-2xl"
-          >
-            All Categories
-          </h1>
-          <span className="shrink-0 rounded-full bg-[#f5f6f8] px-3 py-1 text-xs font-semibold text-muted-foreground">
-            {categories.length}{" "}
-            {categories.length === 1 ? "category" : "categories"}
-          </span>
-        </div>
+      <div className="min-w-0">
+        <section aria-labelledby="all-listings-heading">
+          <div className="flex items-center justify-between gap-4">
+            <h1
+              id="all-listings-heading"
+              className="text-xl font-bold tracking-[-0.025em] text-ink sm:text-2xl"
+            >
+              All Listings
+            </h1>
+            {listings ? (
+              <span className="shrink-0 rounded-full bg-[#f5f6f8] px-3 py-1 text-xs font-semibold text-muted-foreground">
+                {listings.length}{" "}
+                {listings.length === 1 ? "listing" : "listings"}
+              </span>
+            ) : null}
+          </div>
 
-        <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-          {categories.map((category) => (
-            <li key={category.id}>
-              <CategoryCard category={category} />
-            </li>
-          ))}
-        </ul>
-      </section>
+          <div className="mt-5">
+            <ListingsGrid listings={listings} />
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ListingCard } from "@/features/listing/components/ListingCard";
+import { getListings } from "@/features/listing/api";
 import { ListingsBanner } from "@/features/listing/components/ListingsBanner";
-import { STATIC_LISTINGS } from "@/features/listing/data";
+import {
+  ListingsGrid,
+  ListingsGridSkeleton,
+} from "@/features/listing/components/ListingsGrid";
 
 export const metadata: Metadata = {
   title: "Listings | Bechedaw.com",
@@ -16,6 +20,14 @@ const SORT_OPTIONS = [
   { value: "price-asc", label: "Price: Low to High" },
   { value: "price-desc", label: "Price: High to Low" },
 ] as const;
+
+const GRID_COLUMNS = "xl:grid-cols-5";
+
+async function AllListings() {
+  const listings = await getListings().catch(() => null);
+
+  return <ListingsGrid listings={listings} className={GRID_COLUMNS} />;
+}
 
 export default function ListingsPage() {
   return (
@@ -31,7 +43,7 @@ export default function ListingsPage() {
             All Listings
           </h2>
 
-          {/* TODO: wire sorting to the backend query once functionality is implemented. */}
+          {/* TODO: wire sorting to the backend query once the API supports it. */}
           <div className="flex items-center gap-2">
             <label
               htmlFor="listing-sort"
@@ -54,13 +66,13 @@ export default function ListingsPage() {
           </div>
         </div>
 
-        <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {STATIC_LISTINGS.map((listing) => (
-            <li key={listing.id}>
-              <ListingCard listing={listing} />
-            </li>
-          ))}
-        </ul>
+        <div className="mt-5">
+          <Suspense
+            fallback={<ListingsGridSkeleton count={10} className={GRID_COLUMNS} />}
+          >
+            <AllListings />
+          </Suspense>
+        </div>
       </section>
     </div>
   );

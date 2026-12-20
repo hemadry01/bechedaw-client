@@ -32,12 +32,20 @@ function toListing({
   };
 }
 
+type GetListingsOptions = {
+  /** Maximum number of listings to return. */
+  limit?: number;
+};
+
 /**
  * Fetches all listings from the Bechedaw API.
- * Intentionally uncached: category pages stream fresh data on every request.
+ * Intentionally uncached: listing pages stream fresh data on every request.
  */
-export async function getListings(): Promise<Listing[]> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings`, {
+export async function getListings({
+  limit,
+}: GetListingsOptions = {}): Promise<Listing[]> {
+  const search = limit === undefined ? "" : `?limit=${limit}`;
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings${search}`, {
     headers: { Accept: "application/json" },
   });
 

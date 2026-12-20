@@ -1,8 +1,23 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 
-import { STATIC_LISTINGS } from "../data";
-import { ListingCard } from "./ListingCard";
+import { getListings } from "../api";
+import { ListingsGrid, ListingsGridSkeleton } from "./ListingsGrid";
+
+const GRID_COLUMNS = "xl:grid-cols-5";
+
+async function FeaturedListingsGrid() {
+  const listings = await getListings({ limit: 6 }).catch(() => null);
+
+  return (
+    <ListingsGrid
+      listings={listings}
+      className={GRID_COLUMNS}
+      emptyTitle="No featured listings yet"
+    />
+  );
+}
 
 /** Featured listings section shown on the home page. */
 function FeaturedListings() {
@@ -29,13 +44,15 @@ function FeaturedListings() {
           </Link>
         </div>
 
-        <ul className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {STATIC_LISTINGS.map((listing) => (
-            <li key={listing.id}>
-              <ListingCard listing={listing} />
-            </li>
-          ))}
-        </ul>
+        <div className="mt-5">
+          <Suspense
+            fallback={
+              <ListingsGridSkeleton className={GRID_COLUMNS} />
+            }
+          >
+            <FeaturedListingsGrid />
+          </Suspense>
+        </div>
       </section>
     </div>
   );
