@@ -29,5 +29,7 @@ export type Listing = {
   condition?: string;
   location?: string;
   status?: string;
+  /** Number of times the listing has been viewed. */
+  views?: number;
   createdAt?: string;
 };

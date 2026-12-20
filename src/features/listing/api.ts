@@ -17,6 +17,7 @@ function toListing({
   condition,
   location,
   status,
+  views,
   createdAt,
 }: ApiListing): Listing {
   const usableImages = images?.filter((image) => image?.trim());
@@ -32,6 +33,7 @@ function toListing({
     condition,
     location,
     status,
+    views: Number.isFinite(views) ? views : 0,
     createdAt,
   };
 }

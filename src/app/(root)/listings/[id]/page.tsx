@@ -9,6 +9,8 @@ import { getCategories } from "@/features/category/api";
 import { getListingById } from "@/features/listing/api";
 import { ListingActions } from "@/features/listing/components/ListingActions";
 import { ListingGallery } from "@/features/listing/components/ListingGallery";
+import { getReviewsByListing } from "@/features/review/api";
+import { ListingReviews } from "@/features/review/components/ListingReviews";
 
 type ListingDetailsPageProps = {
   params: Promise<{ id: string }>;
@@ -71,16 +73,16 @@ function UnavailableMessage() {
 }
 
 async function ListingDetails({ id }: { id: string }) {
-  const [listing, categories] = await Promise.all([
+  const [listing, categories, reviews] = await Promise.all([
     getListingById(id).catch(() => undefined),
     getCategories().catch(() => []),
+    getReviewsByListing(id),
   ]);
 
   if (listing === null) notFound();
   if (listing === undefined) return <UnavailableMessage />;
 
   const category = categories.find((item) => item.id === listing.categoryId);
-  const condition = listing.condition?.toLowerCase();
 
   return (
     <>
@@ -153,6 +155,12 @@ async function ListingDetails({ id }: { id: string }) {
           <ListingActions title={listing.title} />
         </div>
       </div>
+
+      <ListingReviews
+        key={listing.id}
+        listingId={listing.id}
+        initialReviews={reviews}
+      />
     </>
   );
 }

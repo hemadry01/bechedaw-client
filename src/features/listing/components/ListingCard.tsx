@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, MapPin } from "lucide-react";
+import { ArrowRight, Eye, MapPin } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { ListingRating } from "@/features/review/components/ListingRating";
 import { cn } from "@/lib/utils";
 import { ListingFavoriteButton } from "./ListingFavoriteButton";
 import { ListingImage } from "./ListingImage";
@@ -12,6 +13,8 @@ import type { Listing } from "../types";
 function formatPrice(price: number): string {
   return `৳ ${new Intl.NumberFormat("en-US").format(price)}`;
 }
+
+const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 function ListingCard({
   listing,
@@ -63,6 +66,16 @@ function ListingCard({
             {listing.location}
           </p>
         ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Eye className="size-3.5 shrink-0" aria-hidden="true" />
+            {NUMBER_FORMAT.format(listing.views ?? 0)}{" "}
+            {listing.views === 1 ? "view" : "views"}
+          </span>
+
+          <ListingRating listingId={listing.id} />
+        </div>
 
         <Button
           render={
