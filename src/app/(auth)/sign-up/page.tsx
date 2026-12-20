@@ -34,8 +34,9 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { isEmailRegistered, normalizeEmail } from "@/lib/client-auth";
 import { cn } from "@/lib/utils";
+import { getSafeRedirect } from "@/lib/redirect";
 import { authClient } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -159,6 +160,12 @@ function GoogleIcon({ className }: { className?: string }) {
 
 const SignupPage = () => {
     const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams.get("redirect"));
+  const signInHref =
+    redirectTo === "/"
+      ? "/sign-in"
+      : `/sign-in?redirect=${encodeURIComponent(redirectTo)}`;
   const formRef = React.useRef<HTMLFormElement>(null);
   const previewUrlRef = React.useRef<string | null>(null);
 
@@ -329,7 +336,7 @@ const SignupPage = () => {
            throw new Error(error.message || "Account creation failed.");
          }
          if(data){
-            router.push("/");
+            router.push(redirectTo);
          }
 
     } catch {
@@ -678,7 +685,7 @@ const SignupPage = () => {
             <p className="mt-5 text-center text-sm text-muted-foreground">
               Already have an account?{" "}
               <Link
-                href="/sign-in"
+                href={signInHref}
                 className="font-semibold text-brand underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-brand/25 focus-visible:outline-none"
               >
                 Sign in
@@ -691,4 +698,10 @@ const SignupPage = () => {
   );
 };
 
-export default SignupPage;
+export default function SignupPageWithSearchParams() {
+  return (
+    <React.Suspense fallback={null}>
+      <SignupPage />
+    </React.Suspense>
+  );
+}

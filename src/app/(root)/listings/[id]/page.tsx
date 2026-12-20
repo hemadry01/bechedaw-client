@@ -9,6 +9,7 @@ import { getCategories } from "@/features/category/api";
 import { getListingById } from "@/features/listing/api";
 import { ListingActions } from "@/features/listing/components/ListingActions";
 import { ListingGallery } from "@/features/listing/components/ListingGallery";
+import { ListingViewTracker } from "@/features/listing/components/ListingViewTracker";
 import { getReviewsByListing } from "@/features/review/api";
 import { ListingReviews } from "@/features/review/components/ListingReviews";
 
@@ -86,6 +87,8 @@ async function ListingDetails({ id }: { id: string }) {
 
   return (
     <>
+      <ListingViewTracker listingId={listing.id} />
+
       <nav
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground"

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, Info } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,6 +26,7 @@ import {
   type AuthUser,
   setSession,
 } from "@/lib/client-auth";
+import { getSafeRedirect } from "@/lib/redirect";
 import { cn } from "@/lib/utils";
 import { signIn } from "@/lib/auth-client";
 
@@ -94,6 +95,12 @@ function GoogleIcon({ className }: { className?: string }) {
 
 const SigninPage = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = getSafeRedirect(searchParams.get("redirect"));
+  const signUpHref =
+    redirectTo === "/"
+      ? "/sign-up"
+      : `/sign-up?redirect=${encodeURIComponent(redirectTo)}`;
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -142,7 +149,7 @@ const SigninPage = () => {
       signedInAt: new Date().toISOString(),
     });
     setSuccessMessage(`Signed in as ${user.email}. Redirecting...`);
-    router.push("/");
+    router.push(redirectTo);
     router.refresh();
   }
 
@@ -172,7 +179,7 @@ const SigninPage = () => {
        email: email.trim().toLowerCase(),
        password,
        rememberMe: true,
-       callbackURL: "/",
+       callbackURL: redirectTo,
      });
 
      if(error){
@@ -181,7 +188,7 @@ const SigninPage = () => {
      }
      setSuccessMessage("Signed in successfully. Redirecting...");
 
-     router.push("/");
+     router.push(redirectTo);
      router.refresh();
     } catch {
       setNoticeMessage("Unable to sign in right now. Please try again.");
@@ -374,7 +381,7 @@ const SigninPage = () => {
             <p className="mt-5 text-center text-sm text-muted-foreground">
               Don&apos;t have an account?{" "}
               <Link
-                href="/sign-up"
+                href={signUpHref}
                 className="font-semibold text-brand underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-brand/25 focus-visible:outline-none"
               >
                 Create one
@@ -387,4 +394,10 @@ const SigninPage = () => {
   );
 };
 
-export default SigninPage;
+export default function SigninPageWithSearchParams() {
+  return (
+    <React.Suspense fallback={null}>
+      <SigninPage />
+    </React.Suspense>
+  );
+}
