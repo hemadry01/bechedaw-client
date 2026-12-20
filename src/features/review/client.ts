@@ -45,6 +45,20 @@ export async function fetchReviewsByListing(
   return toReviewList(payload);
 }
 
+/** Loads the signed-in user's reviews through the app's review route. */
+export async function fetchMyReviews(): Promise<Review[]> {
+  const response = await fetch("/api/reviews/my-reviews", {
+    headers: { Accept: "application/json" },
+  });
+  const payload = await readPayload(response);
+
+  if (!response.ok) {
+    throw new Error(payload?.message ?? "Your reviews could not be loaded.");
+  }
+
+  return toReviewList(payload);
+}
+
 /** Submits a review for the signed-in user. */
 export async function createReview({
   listingId,
