@@ -1,4 +1,5 @@
 import Banner from "@/components/Banner";
+import { FeaturedListings } from "@/features/listing/components/FeaturedListings";
 import CategoriesPage from "./categories/page";
 
 export default function Home() {
@@ -6,6 +7,7 @@ export default function Home() {
     <div>
       <Banner/>
       <CategoriesPage/>
+      <FeaturedListings/>
     </div>
   );
 }
