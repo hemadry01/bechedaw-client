@@ -1,3 +1,4 @@
+import { sortListings, type ListingFilters } from "./filters";
 import type { ApiListing, Listing } from "./types";
 
 const API_BASE_URL = process.env.BASE_URL;
@@ -32,20 +33,8 @@ function toListing({
   };
 }
 
-type GetListingsOptions = {
-  /** Maximum number of listings to return. */
-  limit?: number;
-};
-
-/**
- * Fetches all listings from the Bechedaw API.
- * Intentionally uncached: listing pages stream fresh data on every request.
- */
-export async function getListings({
-  limit,
-}: GetListingsOptions = {}): Promise<Listing[]> {
-  const search = limit === undefined ? "" : `?limit=${limit}`;
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings${search}`, {
+async function fetchListings(url: string): Promise<Listing[]> {
+  const response = await fetch(url, {
     headers: { Accept: "application/json" },
   });
 
@@ -61,6 +50,77 @@ export async function getListings({
   return listings
     .filter((listing) => listing?._id && listing?.title)
     .map(toListing);
+}
+
+type GetListingsOptions = {
+  /** Maximum number of listings to return. */
+  limit?: number;
+};
+
+/**
+ * Fetches all listings from the Bechedaw API.
+ * Intentionally uncached: listing pages stream fresh data on every request.
+ */
+export async function getListings({
+  limit,
+}: GetListingsOptions = {}): Promise<Listing[]> {
+  const search = limit === undefined ? "" : `?limit=${limit}`;
+
+  return fetchListings(`${API_BASE_URL}/api/v1/listings${search}`);
+}
+
+/** Builds the `GET /api/v1/listings/filter` URL for one condition value. */
+function toFilterUrl(filters: ListingFilters, condition?: string) {
+  const params = new URLSearchParams();
+
+  if (filters.minPrice !== undefined) {
+    params.set("minPrice", String(filters.minPrice));
+  }
+  if (filters.maxPrice !== undefined) {
+    params.set("maxPrice", String(filters.maxPrice));
+  }
+  if (condition) {
+    params.set("condition", condition);
+  }
+  if (filters.location) {
+    params.set("location", filters.location);
+  }
+
+  const search = params.toString();
+
+  return `${API_BASE_URL}/api/v1/listings/filter${search ? `?${search}` : ""}`;
+}
+
+/**
+ * Fetches the listings matching the Browse Listings filters from the API
+ * filter endpoint.
+ *
+ * The endpoint accepts a single condition value, so each selected condition
+ * is requested separately and the results are merged. Category and sort are
+ * applied after fetching because the endpoint supports neither.
+ */
+export async function getFilteredListings(
+  filters: ListingFilters
+): Promise<Listing[]> {
+  const conditions = filters.condition?.length
+    ? [...new Set(filters.condition)]
+    : [undefined];
+
+  const responses = await Promise.all(
+    conditions.map((condition) => fetchListings(toFilterUrl(filters, condition)))
+  );
+
+  const listings = [
+    ...new Map(
+      responses.flat().map((listing) => [listing.id, listing])
+    ).values(),
+  ];
+
+  const byCategory = filters.category
+    ? listings.filter((listing) => listing.categoryId === filters.category)
+    : listings;
+
+  return sortListings(byCategory, filters.sort);
 }
 
 /** Fetches the listings that belong to a category. */

@@ -14,11 +14,13 @@ function ListingsGrid({
   listings,
   className,
   emptyTitle = "No listings yet",
+  emptyDescription = "Check back soon for new items from our community.",
 }: {
   listings: Listing[] | null;
   /** Extra grid classes, e.g. column counts for a specific page. */
   className?: string;
   emptyTitle?: string;
+  emptyDescription?: string;
 }) {
   if (listings === null) {
     return (
@@ -33,9 +35,7 @@ function ListingsGrid({
       <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center">
         <PackageSearch className="size-8 text-slate-300" aria-hidden="true" />
         <p className="text-sm font-semibold text-ink">{emptyTitle}</p>
-        <p className="text-sm text-muted-foreground">
-          Check back soon for new items from our community.
-        </p>
+        <p className="text-sm text-muted-foreground">{emptyDescription}</p>
       </div>
     );
   }
