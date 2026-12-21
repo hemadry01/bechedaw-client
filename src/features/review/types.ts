@@ -6,6 +6,8 @@ export type ApiReview = {
   reviewerName?: string | null;
   rating?: number | null;
   comment?: string | null;
+  /** When true the review is hidden from public listing pages. */
+  hidden?: boolean;
   createdAt?: string;
   updatedAt?: string;
   /** Listing title joined by the admin reviews route, when available. */
@@ -24,6 +26,8 @@ export type Review = {
   reviewerName?: string;
   rating: StarRating;
   comment?: string;
+  /** True when an admin hid the review from public listing pages. */
+  hidden: boolean;
   /** ISO timestamp. */
   createdAt: string;
   /** ISO timestamp of the last edit, when the review was updated. */

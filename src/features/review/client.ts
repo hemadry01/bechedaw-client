@@ -128,6 +128,17 @@ export async function updateReview(
   });
 }
 
+/** Admin: hides a review from listing pages, or restores it. */
+export async function setReviewHidden(
+  id: string,
+  hidden: boolean
+): Promise<{ error?: string }> {
+  return mutate(`/api/reviews/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ hidden }),
+  });
+}
+
 /** Admin: deletes a review. */
 export async function deleteReview(id: string): Promise<{ error?: string }> {
   return mutate(`/api/reviews/${encodeURIComponent(id)}`, {

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import {
+  Eye,
+  EyeOff,
   MessageSquareText,
   Pencil,
   RefreshCw,
@@ -44,7 +46,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { deleteReview, fetchAllReviews } from "../client";
+import { deleteReview, fetchAllReviews, setReviewHidden } from "../client";
 import { summarizeReviews } from "../summary";
 import type { Review } from "../types";
 import { RatingStars } from "./RatingStars";
@@ -104,6 +106,7 @@ function AdminReviewsPanel() {
   const [editing, setEditing] = React.useState<Review | null>(null);
   const [deleting, setDeleting] = React.useState<Review | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [togglingId, setTogglingId] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const result = await fetchAllReviews();
@@ -147,8 +150,29 @@ function AdminReviewsPanel() {
     await load();
   }
 
+  async function handleToggleHidden(review: Review) {
+    const hidden = !review.hidden;
+
+    setTogglingId(review.id);
+    setActionError(null);
+
+    const result = await setReviewHidden(review.id, hidden);
+
+    setTogglingId(null);
+
+    if (result.error) {
+      setActionError(result.error);
+      return;
+    }
+
+    setReviews((current) =>
+      current.map((item) => (item.id === review.id ? { ...item, hidden } : item))
+    );
+  }
+
   const summary = React.useMemo(() => summarizeReviews(reviews), [reviews]);
   const lowRatingCount = reviews.filter((review) => review.rating <= 2).length;
+  const hiddenCount = reviews.filter((review) => review.hidden).length;
 
   const filteredReviews = React.useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -179,8 +203,9 @@ function AdminReviewsPanel() {
             Reviews
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-subtle">
-            Moderate what buyers say about listings. Fix a mistaken rating or
-            remove reviews that break the marketplace rules.
+            Moderate what buyers say about listings. Fix a mistaken rating,
+            hide reviews from listing pages, or remove ones that break the
+            marketplace rules.
           </p>
         </div>
         <Button
@@ -214,6 +239,10 @@ function AdminReviewsPanel() {
         </Badge>
         <Badge className="h-7 rounded-full bg-amber-100 px-3 text-xs font-semibold text-amber-700">
           {lowRatingCount} low rating{lowRatingCount === 1 ? "" : "s"}
+        </Badge>
+        <Badge className="h-7 gap-1 rounded-full bg-slate-100 px-3 text-xs font-semibold text-slate-600">
+          <EyeOff className="size-3" aria-hidden="true" />
+          {hiddenCount} hidden
         </Badge>
       </div>
 
@@ -328,9 +357,16 @@ function AdminReviewsPanel() {
                           {reviewerInitials(review.reviewerName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-workspace">
-                            {review.reviewerName || "Bechedaw"}
-                          </p>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <p className="truncate text-xs font-bold text-workspace">
+                              {review.reviewerName || "Bechedaw"}
+                            </p>
+                            {review.hidden ? (
+                              <Badge className="h-5 shrink-0 rounded-full bg-slate-100 px-2 text-[10px] font-semibold text-slate-600">
+                                Hidden
+                              </Badge>
+                            ) : null}
+                          </div>
                           <p className="truncate text-[11px] text-subtle">
                             Reviewer
                           </p>
@@ -369,6 +405,25 @@ function AdminReviewsPanel() {
                     </TableCell>
                     <TableCell className="py-4 pr-0 text-right">
                       <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="outline"
+                          onClick={() => void handleToggleHidden(review)}
+                          disabled={togglingId === review.id}
+                          aria-label={`${
+                            review.hidden ? "Unhide" : "Hide"
+                          } review by ${review.reviewerName || "Bechedaw"}`}
+                          className="border-hairline text-workspace hover:bg-teal-soft"
+                        >
+                          {togglingId === review.id ? (
+                            <Spinner className="size-3.5" />
+                          ) : review.hidden ? (
+                            <Eye className="size-3.5" aria-hidden="true" />
+                          ) : (
+                            <EyeOff className="size-3.5" aria-hidden="true" />
+                          )}
+                        </Button>
                         <Button
                           type="button"
                           size="icon-sm"

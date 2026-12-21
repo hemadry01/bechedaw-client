@@ -30,6 +30,7 @@ export function toReview(api: ApiReview): Review | null {
     reviewerName: reviewerName || undefined,
     rating: rating as StarRating,
     comment: comment || undefined,
+    hidden: api.hidden === true,
     createdAt: api.createdAt ?? FALLBACK_DATE,
     updatedAt: api.updatedAt,
   };

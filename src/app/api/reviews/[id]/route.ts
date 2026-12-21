@@ -10,9 +10,10 @@ import {
 type ReviewUpdateBody = {
   rating?: unknown;
   comment?: unknown;
+  hidden?: unknown;
 };
 
-/** Updates a review's rating or comment (admin only). */
+/** Updates a review's rating, comment, or visibility (admin only). */
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -25,7 +26,7 @@ export async function PATCH(
   const body = (await request.json().catch(() => null)) as
     | ReviewUpdateBody
     | null;
-  const update: { rating?: number; comment?: string } = {};
+  const update: { rating?: number; comment?: string; hidden?: boolean } = {};
 
   if (body?.rating !== undefined && body?.rating !== null) {
     const rating = Number(body.rating);
@@ -45,6 +46,17 @@ export async function PATCH(
 
   if (typeof body?.comment === "string") {
     update.comment = body.comment.trim();
+  }
+
+  if (body?.hidden !== undefined) {
+    if (typeof body.hidden !== "boolean") {
+      return NextResponse.json(
+        { success: false, message: "Hidden must be true or false." },
+        { status: 400 }
+      );
+    }
+
+    update.hidden = body.hidden;
   }
 
   if (Object.keys(update).length === 0) {
