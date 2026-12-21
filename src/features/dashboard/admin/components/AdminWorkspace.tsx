@@ -26,8 +26,8 @@ function AdminWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="bg-canvas">
-      <div className="flex w-full">
-        <aside className="sticky top-0 hidden h-svh w-[250px] shrink-0 overflow-y-auto bg-workspace lg:flex lg:flex-col">
+      <div className="mx-auto flex w-full max-w-[1240px]">
+        <aside className="sticky top-16 hidden h-[calc(100svh_-_4rem)] w-[250px] shrink-0 overflow-y-auto bg-workspace lg:flex lg:flex-col">
           <WorkspaceSidebar />
         </aside>
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">

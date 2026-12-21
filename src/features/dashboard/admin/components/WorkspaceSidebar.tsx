@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MenuIcon } from "lucide-react";
+import { ChevronDown, MenuIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -34,10 +34,84 @@ function WorkspaceLogo({ onClick }: { onClick?: () => void }) {
 
 function WorkspaceNavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  // Groups start expanded when one of their children is the current page;
+  // the user can open/close them like a dropdown.
+  const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>(
+    {}
+  );
+
+  const linkClasses = (active: boolean, nested = false) =>
+    cn(
+      "flex items-center rounded-[9px] pr-5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-mint/40",
+      nested ? "h-[34px] pl-9 text-[13px]" : "h-[38px] pl-5 text-sm",
+      active
+        ? "bg-workspace-accent font-semibold text-white"
+        : "font-normal text-workspace-foreground hover:bg-workspace-accent/60 hover:text-white"
+    );
 
   return (
     <nav aria-label="Admin workspace" className="flex flex-col gap-2.5">
       {adminWorkspaceNav.map((item) => {
+        if (item.children?.length) {
+          const groupActive = item.children.some(
+            (child) =>
+              pathname === child.href ||
+              pathname.startsWith(`${child.href}/`)
+          );
+          const open = openGroups[item.href] ?? groupActive;
+          const childrenId = `workspace-nav-${item.href.replace(/\W+/g, "-")}`;
+
+          return (
+            <div key={item.href} className="flex flex-col gap-1">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={childrenId}
+                onClick={() =>
+                  setOpenGroups((groups) => ({
+                    ...groups,
+                    [item.href]: !open,
+                  }))
+                }
+                className={cn(
+                  "flex h-[38px] items-center justify-between rounded-[9px] px-5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-mint/40",
+                  groupActive
+                    ? "font-semibold text-white"
+                    : "font-normal text-workspace-foreground hover:bg-workspace-accent/60 hover:text-white"
+                )}
+              >
+                {item.label}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0 transition-transform",
+                    open && "rotate-180"
+                  )}
+                />
+              </button>
+              {open ? (
+                <div id={childrenId} className="flex flex-col gap-1">
+                  {item.children.map((child) => {
+                    const active = pathname === child.href;
+
+                    return (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        onClick={onNavigate}
+                        aria-current={active ? "page" : undefined}
+                        className={linkClasses(active, true)}
+                      >
+                        {child.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        }
+
         const active =
           pathname === item.href || pathname.startsWith(`${item.href}/`);
 
@@ -47,12 +121,7 @@ function WorkspaceNavLinks({ onNavigate }: { onNavigate?: () => void }) {
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex h-[38px] items-center rounded-[9px] px-5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-mint/40",
-              active
-                ? "bg-workspace-accent font-semibold text-white"
-                : "font-normal text-workspace-foreground hover:bg-workspace-accent/60 hover:text-white"
-            )}
+            className={linkClasses(active)}
           >
             {item.label}
           </Link>

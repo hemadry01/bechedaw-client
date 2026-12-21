@@ -1,6 +1,8 @@
 export type AdminWorkspaceNavItem = {
   label: string;
   href: string;
+  /** Nested links rendered under the item, e.g. Listings → Add Listing / Listing. */
+  children?: AdminWorkspaceNavItem[];
 };
 
 /** Sidebar navigation of the admin workspace (mirrors the dashboard design). */
@@ -8,7 +10,14 @@ export const adminWorkspaceNav: AdminWorkspaceNavItem[] = [
   { label: "Overview", href: "/dashboard/admin" },
   { label: "Users", href: "/admin/users" },
   { label: "Seller applications", href: "/admin/sellers" },
-  { label: "Listings", href: "/admin/listings" },
+  {
+    label: "Listings",
+    href: "/admin/listings",
+    children: [
+      { label: "Add Listing", href: "/admin/listings/add" },
+      { label: "Listing", href: "/admin/listings" },
+    ],
+  },
   { label: "Categories", href: "/admin/categories" },
   { label: "Orders", href: "/admin/orders" },
   { label: "Payments", href: "/admin/payments" },
@@ -66,7 +75,7 @@ export type AdminQuickAction = {
 };
 
 export const adminQuickActions: AdminQuickAction[] = [
-  { label: "Create new listing", href: "/admin/listings" },
+  { label: "Create new listing", href: "/admin/listings/add" },
   { label: "View recent orders", href: "/admin/orders" },
   { label: "Manage profile", href: "/dashboard/settings" },
 ];
