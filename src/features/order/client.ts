@@ -1,0 +1,92 @@
+import { sortOrders, toOrder } from "./mappers";
+import type { ApiOrder, Order, OrderStatus } from "./types";
+
+type OrdersPayload = {
+  message?: string;
+  data?: ApiOrder | ApiOrder[];
+};
+
+const NETWORK_ERROR = "Unable to reach the order service. Please try again.";
+
+async function readPayload(response: Response): Promise<OrdersPayload | null> {
+  return response.json().catch(() => null);
+}
+
+function toOrderList(payload: OrdersPayload | null): Order[] {
+  const items = Array.isArray(payload?.data)
+    ? payload.data
+    : payload?.data
+      ? [payload.data]
+      : [];
+
+  return sortOrders(
+    items.map(toOrder).filter((order): order is Order => order !== null)
+  );
+}
+
+/** Admin: loads every order through the app's orders route. */
+export async function fetchAllOrders(): Promise<{
+  orders: Order[];
+  error?: string;
+}> {
+  try {
+    const response = await fetch("/api/orders", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const payload = await readPayload(response);
+
+    if (!response.ok) {
+      return {
+        orders: [],
+        error: payload?.message ?? "Orders could not be loaded.",
+      };
+    }
+
+    return { orders: toOrderList(payload) };
+  } catch {
+    return { orders: [], error: NETWORK_ERROR };
+  }
+}
+
+/** Admin: moves an order to another status. */
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus
+): Promise<{ error?: string }> {
+  return mutate(`/api/orders/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+/** Admin: permanently removes an order. */
+export async function deleteOrder(id: string): Promise<{ error?: string }> {
+  return mutate(`/api/orders/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+async function mutate(
+  url: string,
+  init: { method: string; body?: string }
+): Promise<{ error?: string }> {
+  try {
+    const response = await fetch(url, {
+      method: init.method,
+      headers: init.body ? { "Content-Type": "application/json" } : undefined,
+      body: init.body,
+    });
+    const payload = await readPayload(response);
+
+    if (!response.ok) {
+      return {
+        error: payload?.message ?? "The order could not be updated.",
+      };
+    }
+
+    return {};
+  } catch {
+    return { error: NETWORK_ERROR };
+  }
+}
