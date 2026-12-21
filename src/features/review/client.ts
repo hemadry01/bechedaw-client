@@ -84,3 +84,77 @@ export async function createReview({
 
   return review;
 }
+
+const NETWORK_ERROR = "Unable to reach the review service. Please try again.";
+
+/** Admin: loads every review, including the reviewed listing's title. */
+export async function fetchAllReviews(): Promise<{
+  reviews: Review[];
+  error?: string;
+}> {
+  try {
+    const response = await fetch("/api/reviews", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const payload = await readPayload(response);
+
+    if (!response.ok) {
+      return {
+        reviews: [],
+        error: payload?.message ?? "Reviews could not be loaded.",
+      };
+    }
+
+    return { reviews: toReviewList(payload) };
+  } catch {
+    return { reviews: [], error: NETWORK_ERROR };
+  }
+}
+
+export type UpdateReviewInput = {
+  rating: StarRating;
+  comment: string;
+};
+
+/** Admin: updates a review's rating or comment. */
+export async function updateReview(
+  id: string,
+  { rating, comment }: UpdateReviewInput
+): Promise<{ error?: string }> {
+  return mutate(`/api/reviews/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ rating, comment }),
+  });
+}
+
+/** Admin: deletes a review. */
+export async function deleteReview(id: string): Promise<{ error?: string }> {
+  return mutate(`/api/reviews/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+async function mutate(
+  url: string,
+  init: { method: string; body?: string }
+): Promise<{ error?: string }> {
+  try {
+    const response = await fetch(url, {
+      method: init.method,
+      headers: init.body ? { "Content-Type": "application/json" } : undefined,
+      body: init.body,
+    });
+    const payload = await readPayload(response);
+
+    if (!response.ok) {
+      return {
+        error: payload?.message ?? "The review could not be updated.",
+      };
+    }
+
+    return {};
+  } catch {
+    return { error: NETWORK_ERROR };
+  }
+}

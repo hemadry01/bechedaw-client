@@ -26,10 +26,12 @@ export function toReview(api: ApiReview): Review | null {
   return {
     id: api._id,
     listingId: api.listingId,
+    listingTitle: api.listingTitle?.trim() || undefined,
     reviewerName: reviewerName || undefined,
     rating: rating as StarRating,
     comment: comment || undefined,
     createdAt: api.createdAt ?? FALLBACK_DATE,
+    updatedAt: api.updatedAt,
   };
 }
 

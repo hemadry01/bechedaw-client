@@ -1,8 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { auth } from "@/lib/auth";
-
-const API_BASE_URL = process.env.BASE_URL;
+import {
+  API_BASE_URL,
+  callReviewsApi,
+  requireAdmin,
+  serviceUnavailable,
+  withListingTitles,
+} from "@/features/review/server";
 
 type CreateReviewBody = {
   listingId?: unknown;
@@ -10,39 +15,48 @@ type CreateReviewBody = {
   comment?: unknown;
 };
 
-function serviceUnavailable() {
-  return NextResponse.json(
-    { success: false, message: "The review service is unavailable." },
-    { status: 502 }
-  );
-}
-
-/** Returns a listing's reviews from the backend review API. */
+/**
+ * Returns reviews from the backend review API.
+ * With `?listingId=` it returns that listing's public reviews; without it,
+ * the admin review list (with listing titles) is returned.
+ */
 export async function GET(request: NextRequest) {
   if (!API_BASE_URL) return serviceUnavailable();
 
   const listingId = request.nextUrl.searchParams.get("listingId");
 
   if (!listingId) {
-    return NextResponse.json(
-      { success: false, message: "listingId is required." },
-      { status: 400 }
-    );
+    const denied = await requireAdmin(request);
+    if (denied) return denied;
+
+    try {
+      const { payload, status } = await callReviewsApi("");
+
+      return NextResponse.json(
+        payload
+          ? await withListingTitles(payload)
+          : {
+              success: false,
+              message: "Unexpected response from the review service.",
+            },
+        { status }
+      );
+    } catch {
+      return serviceUnavailable();
+    }
   }
 
   try {
-    const response = await fetch(
-      `${API_BASE_URL}/api/v1/review/listing/${encodeURIComponent(listingId)}`,
-      { headers: { Accept: "application/json" }, cache: "no-store" }
+    const { payload, status } = await callReviewsApi(
+      `/listing/${encodeURIComponent(listingId)}`
     );
-    const payload: unknown = await response.json().catch(() => null);
 
     return NextResponse.json(
       payload ?? {
         success: false,
         message: "Unexpected response from the review service.",
       },
-      { status: response.status }
+      { status }
     );
   } catch {
     return serviceUnavailable();
