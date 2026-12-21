@@ -14,7 +14,7 @@ import {
  * sidebar (from the design) next to the page content.
  */
 function AdminWorkspace({ children }: { children: React.ReactNode }) {
-  const { isReady } = useRequireRole();
+  const { isReady } = useRequireRole("ADMIN");
 
   if (!isReady) {
     return (

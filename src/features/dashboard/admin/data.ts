@@ -5,7 +5,7 @@ export type AdminWorkspaceNavItem = {
 
 /** Sidebar navigation of the admin workspace (mirrors the dashboard design). */
 export const adminWorkspaceNav: AdminWorkspaceNavItem[] = [
-  { label: "Overview", href: "/admin/dashboard" },
+  { label: "Overview", href: "/dashboard/admin" },
   { label: "Users", href: "/admin/users" },
   { label: "Seller applications", href: "/admin/sellers" },
   { label: "Listings", href: "/admin/listings" },

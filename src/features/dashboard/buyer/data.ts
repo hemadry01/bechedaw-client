@@ -9,7 +9,7 @@ export const buyerWorkspaceNav: BuyerWorkspaceNavItem[] = [
   { label: "My orders", href: "/dashboard/orders" },
   { label: "Wishlist", href: "/dashboard/wishlist" },
   { label: "My reviews", href: "/dashboard/reviews" },
-  { label: "Become a seller", href: "/dashboard/seller" },
+  { label: "Become a seller", href: "/dashboard/become-seller" },
   { label: "Profile", href: "/dashboard/settings" },
 ];
 

@@ -1,4 +1,4 @@
-export type UserRole = "BUY" | "SELL";
+export type UserRole = "BUY" | "SELL" | "ADMIN";
 
 export type AuthProvider = "credentials" | "google";
 

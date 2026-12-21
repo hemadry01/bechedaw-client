@@ -7,6 +7,8 @@ const client = new MongoClient(
 );
 const db = client.db("bechedawDB");
 
+export { db };
+
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
   database: mongodbAdapter(db, {
@@ -18,10 +20,17 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       role: {
-        type: ["BUY", "SELL"],
-        required: false,
+        type: "string",
+        required: true,
         defaultValue: "BUY",
         input: true,
+      },
+
+      sellerStatus: {
+        type: "string",
+        required: true,
+        defaultValue: "NOT_APPLIED",
+        input: false,
       },
     },
   },

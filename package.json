@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "promote-admin": "node --env-file=.env scripts/promote-admin.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

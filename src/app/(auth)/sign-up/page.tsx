@@ -36,6 +36,18 @@ import { isEmailRegistered, normalizeEmail } from "@/lib/client-auth";
 import { cn } from "@/lib/utils";
 import { getSafeRedirect } from "@/lib/redirect";
 import { authClient } from "@/lib/auth-client";
+import { submitSellerApplication } from "@/features/seller-application/client";
+import { SellerApplicationFields } from "@/features/seller-application/components/SellerApplicationFields";
+import {
+  EMPTY_SELLER_APPLICATION,
+  validateSellerApplication,
+  validateSellerApplicationField,
+} from "@/features/seller-application/validation";
+import type {
+  SellerApplicationFieldErrors,
+  SellerApplicationFieldName,
+  SellerApplicationValues,
+} from "@/features/seller-application/types";
 import { useRouter, useSearchParams } from "next/navigation";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,7 +63,7 @@ const ROLE_OPTIONS = [
   {
     value: "SELL",
     title: "Sell",
-    description: "I want to sell items",
+    description: "I want to sell items (needs admin approval)",
     icon: Store,
   },
 ] as const;
@@ -59,7 +71,8 @@ const ROLE_OPTIONS = [
 type Role = (typeof ROLE_OPTIONS)[number]["value"];
 
 type FieldName = "name" | "email" | "password" | "profileImage" | "role";
-type FieldErrors = Partial<Record<FieldName, string>>;
+type FormErrors = Partial<Record<FieldName, string>> &
+  SellerApplicationFieldErrors;
 
 type FormValues = {
   name: string;
@@ -112,7 +125,7 @@ function validateField(field: FieldName, values: FormValues): string | undefined
   }
 }
 
-function validateForm(values: FormValues): FieldErrors {
+function validateForm(values: FormValues): Partial<Record<FieldName, string>> {
   const fields: FieldName[] = [
     "name",
     "email",
@@ -120,7 +133,7 @@ function validateForm(values: FormValues): FieldErrors {
     "profileImage",
     "role",
   ];
-  const errors: FieldErrors = {};
+  const errors: Partial<Record<FieldName, string>> = {};
 
   for (const field of fields) {
     const message = validateField(field, values);
@@ -176,7 +189,9 @@ const SignupPage = () => {
   const [profileImage, setProfileImage] = React.useState<string | null>(null);
   const [imagePreview, setImagePreview] = React.useState<string | null>(null);
   const [showPassword, setShowPassword] = React.useState(false);
-  const [errors, setErrors] = React.useState<FieldErrors>({});
+  const [errors, setErrors] = React.useState<FormErrors>({});
+  const [sellerValues, setSellerValues] =
+    React.useState<SellerApplicationValues>(EMPTY_SELLER_APPLICATION);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null
   );
@@ -196,7 +211,7 @@ const SignupPage = () => {
     return { name, email, password, role, profileImage };
   }
 
-  function clearFieldError(field: FieldName) {
+  function clearFieldError(field: FieldName | SellerApplicationFieldName) {
     setErrors((prev) => {
       if (!prev[field]) return prev;
       const next = { ...prev };
@@ -208,6 +223,21 @@ const SignupPage = () => {
   function handleBlur(field: FieldName) {
     const message = validateField(field, getValues());
     setErrors((prev) => ({ ...prev, [field]: message }));
+  }
+
+  function handleSellerBlur(field: SellerApplicationFieldName) {
+    const message = validateSellerApplicationField(field, sellerValues);
+    setErrors((prev) => ({ ...prev, [field]: message }));
+  }
+
+  function clearSellerErrors() {
+    setErrors((prev) => {
+      const next = { ...prev };
+      (["shopName", "phone", "address", "description"] as const).forEach(
+        (field) => delete next[field]
+      );
+      return next;
+    });
   }
 
   function clearPreviewUrl() {
@@ -296,14 +326,26 @@ const SignupPage = () => {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const validationErrors = validateForm(getValues());
+    const validationErrors: FormErrors = {
+      ...validateForm(getValues()),
+      ...(role === "SELL" ? validateSellerApplication(sellerValues) : {}),
+    };
     setErrors(validationErrors);
     setSuccessMessage(null);
     setNoticeMessage(null);
 
     if (Object.keys(validationErrors).length > 0) {
       const firstInvalidField = (
-        ["name", "email", "password", "profileImage", "role"] as const
+        [
+          "name",
+          "email",
+          "password",
+          "profileImage",
+          "role",
+          ...(role === "SELL"
+            ? (["shopName", "phone", "address", "description"] as const)
+            : []),
+        ] as const
       ).find((field) => validationErrors[field]);
 
       if (firstInvalidField) {
@@ -323,22 +365,37 @@ const SignupPage = () => {
     const normalizedEmail = normalizeEmail(email);
 
     try {
-    
-        const { data, error } = await authClient.signUp.email({
-          name: name.trim(),
-          email: normalizedEmail,
-          password,
-          image: profileImage ?? undefined,
-          role: role,
-        });
+      // Seller applicants start as buyers; an admin promotes them after
+      // reviewing the application.
+      const { data, error } = await authClient.signUp.email({
+        name: name.trim(),
+        email: normalizedEmail,
+        password,
+        image: profileImage ?? undefined,
+        role: "BUY",
+      });
 
-         if (error) {
-           throw new Error(error.message || "Account creation failed.");
-         }
-         if(data){
-            router.push(redirectTo);
-         }
+      if (error) {
+        throw new Error(error.message || "Account creation failed.");
+      }
 
+      if (data && role === "SELL") {
+        const { error: applicationError } = await submitSellerApplication(
+          sellerValues
+        );
+
+        if (applicationError) {
+          setNoticeMessage(
+            `Your account was created, but the seller application could not be submitted. ${applicationError}`
+          );
+          router.push("/dashboard/become-seller");
+          return;
+        }
+
+        router.push("/dashboard/buyer");
+      } else if (data) {
+        router.push(redirectTo);
+      }
     } catch {
       setNoticeMessage(
         "We could not create your account right now. Please try again."
@@ -348,7 +405,7 @@ const SignupPage = () => {
 
     setSuccessMessage(
       `Account created successfully for ${normalizedEmail} as a ${
-        role === "BUY" ? "Buyer" : "Seller"
+        role === "BUY" ? "Buyer" : "Seller applicant"
       }.`
     );
 
@@ -361,6 +418,7 @@ const SignupPage = () => {
     setProfileImage(null);
     setImagePreview(null);
     setShowPassword(false);
+    setSellerValues(EMPTY_SELLER_APPLICATION);
     setErrors({});
   }
 
@@ -403,7 +461,7 @@ const SignupPage = () => {
             {noticeMessage && (
               <Alert className="mb-5 border-slate-200 bg-slate-50 text-ink">
                 <Info className="text-brand" aria-hidden="true" />
-                <AlertTitle>Google sign-up</AlertTitle>
+                <AlertTitle>Sign-up notice</AlertTitle>
                 <AlertDescription className="text-ink/75">
                   {noticeMessage}
                 </AlertDescription>
@@ -618,6 +676,7 @@ const SignupPage = () => {
                     onValueChange={(value) => {
                       setRole(value as Role);
                       clearFieldError("role");
+                      if (value !== "SELL") clearSellerErrors();
                       setSuccessMessage(null);
                     }}
                     required
@@ -672,6 +731,22 @@ const SignupPage = () => {
                     }
                   />
                 </Field>
+
+                {role === "SELL" && (
+                  <SellerApplicationFields
+                    values={sellerValues}
+                    errors={errors}
+                    onChange={(field, value) => {
+                      setSellerValues((current) => ({
+                        ...current,
+                        [field]: value,
+                      }));
+                      clearFieldError(field);
+                      setSuccessMessage(null);
+                    }}
+                    onBlur={handleSellerBlur}
+                  />
+                )}
               </FieldGroup>
 
               <Button
