@@ -81,28 +81,28 @@ function SellerDashboardHeader() {
           <DropdownMenuSeparator className="bg-hairline" />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              render={<Link href="/dashboard/settings" />}
+              render={<Link href="/dashboard/seller/settings" />}
               className={menuItemClass}
             >
               <UserRound className="size-4 text-teal" aria-hidden="true" />
               Profile settings
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href="/dashboard/listings" />}
+              render={<Link href="/dashboard/seller/listings" />}
               className={menuItemClass}
             >
               <Store className="size-4 text-teal" aria-hidden="true" />
               My listings
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href="/dashboard/orders" />}
+              render={<Link href="/dashboard/seller/orders" />}
               className={menuItemClass}
             >
               <Package className="size-4 text-teal" aria-hidden="true" />
               Sales &amp; orders
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href="/sell" />}
+              render={<Link href="/dashboard/seller/listings/add" />}
               className={menuItemClass}
             >
               <PlusCircle className="size-4 text-teal" aria-hidden="true" />

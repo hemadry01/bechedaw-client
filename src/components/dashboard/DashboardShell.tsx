@@ -100,7 +100,7 @@ function DashboardShell({
       ? [
           {
             label: "My Listings",
-            href: "/dashboard/listings",
+            href: "/dashboard/seller/listings",
             icon: Store,
           },
         ]

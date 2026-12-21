@@ -18,11 +18,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  salesData,
-  salesPeriods,
-  type SalesPeriod,
-} from "@/features/dashboard/seller/data";
+import type { Order } from "@/features/order/types";
+import { salesPeriods, type SalesPeriod } from "@/features/dashboard/seller/data";
 
 const chartConfig = {
   sales: {
@@ -31,13 +28,56 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-function MonthlySales() {
-  const [period, setPeriod] = React.useState<SalesPeriod>(salesPeriods[0]);
+function monthKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}`;
+}
 
-  const visibleData = React.useMemo(
-    () => salesData.filter((point) => period.months.includes(point.month)),
-    [period]
-  );
+function monthLabel(date: Date, months: number): string {
+  return months > 6
+    ? date.toLocaleString("en", { month: "short", year: "2-digit" })
+    : date.toLocaleString("en", { month: "short" });
+}
+
+type MonthlySalesProps = {
+  orders: Order[];
+};
+
+function MonthlySales({ orders }: MonthlySalesProps) {
+  const [period, setPeriod] = React.useState<SalesPeriod>(salesPeriods[1]);
+
+  const points = React.useMemo(() => {
+    const now = new Date();
+    const months = Array.from({ length: period.months }, (_, index) => {
+      const date = new Date(
+        now.getFullYear(),
+        now.getMonth() - (period.months - 1 - index),
+        1
+      );
+
+      return {
+        key: monthKey(date),
+        month: monthLabel(date, period.months),
+        sales: 0,
+      };
+    });
+    const byKey = new Map(months.map((point) => [point.key, point]));
+
+    for (const order of orders) {
+      if (order.status === "cancelled") continue;
+
+      const date = new Date(order.createdAt);
+
+      if (Number.isNaN(date.getTime())) continue;
+
+      const point = byKey.get(monthKey(date));
+
+      if (point) point.sales += order.totalPrice;
+    }
+
+    return months;
+  }, [orders, period]);
+
+  const hasSales = points.some((point) => point.sales > 0);
 
   return (
     <Card className="gap-4 rounded-[18px] py-5 ring-hairline">
@@ -87,46 +127,52 @@ function MonthlySales() {
       </CardHeader>
 
       <CardContent className="px-4">
-        <ChartContainer config={chartConfig} className="h-[250px] w-full">
-          <BarChart
-            data={visibleData}
-            margin={{ top: 8, right: 8, left: 8, bottom: 0 }}
-          >
-            <CartesianGrid
-              vertical={false}
-              stroke="var(--hairline)"
-              strokeDasharray="0"
-            />
-            <XAxis
-              dataKey="month"
-              tickLine={false}
-              axisLine={false}
-              tickMargin={12}
-              tick={{ fontSize: 11, fill: "var(--subtle)" }}
-            />
-            <YAxis hide />
-            <ChartTooltip
-              cursor={false}
-              content={
-                <ChartTooltipContent
-                  formatter={(value) => `৳${Number(value).toLocaleString()}`}
-                />
-              }
-            />
-            <Bar dataKey="sales" radius={8} maxBarSize={52}>
-              {visibleData.map((point, index) => (
-                <Cell
-                  key={point.month}
-                  fill={
-                    index === visibleData.length - 1
-                      ? "var(--teal)"
-                      : "var(--teal-faint)"
-                  }
-                />
-              ))}
-            </Bar>
-          </BarChart>
-        </ChartContainer>
+        {hasSales ? (
+          <ChartContainer config={chartConfig} className="h-[250px] w-full">
+            <BarChart
+              data={points}
+              margin={{ top: 8, right: 8, left: 8, bottom: 0 }}
+            >
+              <CartesianGrid
+                vertical={false}
+                stroke="var(--hairline)"
+                strokeDasharray="0"
+              />
+              <XAxis
+                dataKey="month"
+                tickLine={false}
+                axisLine={false}
+                tickMargin={12}
+                tick={{ fontSize: 11, fill: "var(--subtle)" }}
+              />
+              <YAxis hide />
+              <ChartTooltip
+                cursor={false}
+                content={
+                  <ChartTooltipContent
+                    formatter={(value) => `৳${Number(value).toLocaleString()}`}
+                  />
+                }
+              />
+              <Bar dataKey="sales" radius={8} maxBarSize={52}>
+                {points.map((point, index) => (
+                  <Cell
+                    key={point.key}
+                    fill={
+                      index === points.length - 1
+                        ? "var(--teal)"
+                        : "var(--teal-faint)"
+                    }
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ChartContainer>
+        ) : (
+          <div className="flex h-[250px] items-center justify-center rounded-xl border border-dashed border-hairline text-sm text-subtle">
+            Sales will appear here once buyers order your listings.
+          </div>
+        )}
       </CardContent>
     </Card>
   );

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, MapPin, Package, Plus } from "lucide-react";
+import { Eye, MapPin, Package, Plus, Star } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table";
 import { getCategories } from "@/features/category/api";
 import { getListings } from "../api";
+import { AdminListingActions } from "./AdminListingActions";
 import { ListingImage } from "./ListingImage";
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
@@ -152,9 +153,12 @@ async function AdminListingsPanel() {
                     Views
                   </TableHead>
                   <TableHead
-                    className={`${HEAD_CLASS} hidden pr-0 text-right lg:table-cell`}
+                    className={`${HEAD_CLASS} hidden text-right lg:table-cell`}
                   >
                     Created
+                  </TableHead>
+                  <TableHead className={`${HEAD_CLASS} pr-0 text-right`}>
+                    Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -173,8 +177,14 @@ async function AdminListingsPanel() {
                           />
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-workspace">
-                            {listing.title}
+                          <p className="flex min-w-0 items-center gap-1 text-xs font-bold text-workspace">
+                            <span className="truncate">{listing.title}</span>
+                            {listing.isFeatured ? (
+                              <Star
+                                className="size-3 shrink-0 fill-amber-400 text-amber-400"
+                                aria-label="Featured"
+                              />
+                            ) : null}
                           </p>
                           {listing.location ? (
                             <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-subtle">
@@ -218,8 +228,15 @@ async function AdminListingsPanel() {
                         {NUMBER_FORMAT.format(listing.views ?? 0)}
                       </span>
                     </TableCell>
-                    <TableCell className="hidden py-3 pr-0 text-right text-xs text-subtle lg:table-cell">
+                    <TableCell className="hidden py-3 text-right text-xs text-subtle lg:table-cell">
                       {formatDate(listing.createdAt)}
+                    </TableCell>
+                    <TableCell className="py-3 pr-0">
+                      <AdminListingActions
+                        listingId={listing.id}
+                        status={listing.status}
+                        isFeatured={listing.isFeatured}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}

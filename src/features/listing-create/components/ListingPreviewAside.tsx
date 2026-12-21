@@ -116,7 +116,7 @@ function ListingPreviewCard({
       </div>
 
       <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-        Updates as you type. Nothing is published from this design preview.
+        Updates as you type. Submit the form to create the listing.
       </p>
     </section>
   );

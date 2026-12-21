@@ -19,14 +19,16 @@ export type ListingDraft = {
   sellerId: string;
 };
 
-/** A locally selected image. Nothing is uploaded in Phase 1. */
+/** A selected image, uploaded to imgbb before the listing is submitted. */
 export type ListingImageDraft = {
   id: string;
   name: string;
   /** File size in bytes. */
   size: number;
-  /** Local object URL used for the preview. */
+  /** Local object URL while uploading, then the public imgbb URL. */
   url: string;
+  /** True until the imgbb upload finishes. */
+  uploading?: boolean;
 };
 
 /** Full form state handed to validation and the live preview. */

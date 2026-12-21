@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/v1/seller-applicatio/my-application?userId=${encodeURIComponent(session.user.id)}`,
+      `${API_BASE_URL}/api/v1/seller-application/my-application?userId=${encodeURIComponent(session.user.id)}`,
       { headers: { Accept: "application/json" }, cache: "no-store" }
     );
     const payload: unknown = await response.json().catch(() => null);

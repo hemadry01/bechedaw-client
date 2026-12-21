@@ -65,7 +65,7 @@ export async function PATCH(
     // Find the application first so the applicant's role can be updated from
     // the trusted server-side record rather than a client-supplied user id.
     const listResponse = await fetch(
-      `${API_BASE_URL}/api/v1/seller-applicatio`,
+      `${API_BASE_URL}/api/v1/seller-application`,
       { headers: { Accept: "application/json" }, cache: "no-store" }
     );
     const listPayload = (await listResponse.json().catch(() => null)) as {
@@ -83,7 +83,7 @@ export async function PATCH(
     }
 
     const response = await fetch(
-      `${API_BASE_URL}/api/v1/seller-applicatio/${encodeURIComponent(id)}/status`,
+      `${API_BASE_URL}/api/v1/seller-application/${encodeURIComponent(id)}/status`,
       {
         method: "PATCH",
         headers: {

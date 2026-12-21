@@ -16,14 +16,6 @@ import {
 function BuyerWorkspace({ children }: { children: React.ReactNode }) {
   const { isReady } = useRequireRole("BUY");
 
-  if (!isReady) {
-    return (
-      <main className="flex min-h-[60vh] items-center justify-center bg-canvas">
-        <Spinner className="size-6 text-teal" />
-      </main>
-    );
-  }
-
   return (
     <div className="bg-canvas">
       <div className="mx-auto flex w-full max-w-[1240px]">
@@ -34,7 +26,16 @@ function BuyerWorkspace({ children }: { children: React.ReactNode }) {
           <div className="mb-5 lg:hidden">
             <WorkspaceMobileNav />
           </div>
-          {children}
+          {/*
+           * Keep the segment in the render tree while the session resolves so
+           * Next.js can validate its instant navigation during prerendering.
+           */}
+          <div className={isReady ? "contents" : "hidden"}>{children}</div>
+          {!isReady && (
+            <div className="flex min-h-[60vh] items-center justify-center">
+              <Spinner className="size-6 text-teal" />
+            </div>
+          )}
         </main>
       </div>
     </div>

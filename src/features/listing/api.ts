@@ -1,4 +1,5 @@
 import { sortListings, type ListingFilters } from "./filters";
+import { toListing } from "./mappers";
 import type { ApiListing, Listing } from "./types";
 
 const API_BASE_URL = process.env.BASE_URL;
@@ -6,37 +7,6 @@ const API_BASE_URL = process.env.BASE_URL;
 type ListingsResponse = {
   data?: ApiListing[];
 };
-
-function toListing({
-  _id,
-  title,
-  description,
-  images,
-  price,
-  categoryId,
-  condition,
-  location,
-  status,
-  views,
-  createdAt,
-}: ApiListing): Listing {
-  const usableImages = images?.filter((image) => image?.trim());
-
-  return {
-    id: _id,
-    title,
-    description,
-    image: usableImages?.[0],
-    images: usableImages?.length ? usableImages : undefined,
-    price: Number.isFinite(price) ? price : 0,
-    categoryId,
-    condition,
-    location,
-    status,
-    views: Number.isFinite(views) ? views : 0,
-    createdAt,
-  };
-}
 
 async function fetchListings(url: string): Promise<Listing[]> {
   const response = await fetch(url, {

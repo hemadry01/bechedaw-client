@@ -3,10 +3,11 @@
 import * as React from "react";
 import { ImagePlus, X } from "lucide-react";
 
-import {
-  FieldDescription,
-  FieldTitle,
-} from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
+import { FieldDescription, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { uploadImage } from "@/lib/upload-image";
 import { cn } from "@/lib/utils";
 import {
   ACCEPTED_IMAGE_TYPES,
@@ -30,6 +31,10 @@ function createImageId(file: File): string {
     .slice(2, 8)}`;
 }
 
+function createUrlImageId(): string {
+  return `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
 type ListingImageUploadProps = {
   images: ListingImageDraft[];
   onChange: (images: ListingImageDraft[]) => void;
@@ -38,10 +43,10 @@ type ListingImageUploadProps = {
 };
 
 /**
- * Multiple image picker with local previews and remove buttons.
+ * Multiple image picker that uploads every accepted file to imgbb right away.
  *
- * Files never leave the browser in Phase 1: object URLs are only used to
- * preview the selection. Phase 2 swaps this for the real upload flow.
+ * A local object URL is shown while the upload runs; on success it is replaced
+ * by the public URL that the listings API stores.
  */
 function ListingImageUpload({
   images,
@@ -50,19 +55,27 @@ function ListingImageUpload({
 }: ListingImageUploadProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
+  const [urlValue, setUrlValue] = React.useState("");
   const [isDragging, setIsDragging] = React.useState(false);
   const dragDepth = React.useRef(0);
 
-  // Keep the latest images available to the unmount cleanup.
+  // Latest images, so concurrent uploads never overwrite each other.
   const imagesRef = React.useRef(images);
   React.useEffect(() => {
     imagesRef.current = images;
   }, [images]);
 
+  function commit(next: ListingImageDraft[]) {
+    imagesRef.current = next;
+    onChange(next);
+  }
+
   // Revoke any object URLs still alive when the form unmounts.
   React.useEffect(() => {
     return () => {
-      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.url));
+      imagesRef.current.forEach((image) => {
+        if (image.url.startsWith("blob:")) URL.revokeObjectURL(image.url);
+      });
     };
   }, []);
 
@@ -70,10 +83,44 @@ function ListingImageUpload({
     inputRef.current?.click();
   }
 
+  async function upload(
+    draft: ListingImageDraft,
+    file: File
+  ): Promise<void> {
+    try {
+      const remoteUrl = await uploadImage(file);
+      const current = imagesRef.current.find((image) => image.id === draft.id);
+
+      // The image may have been removed while the upload was running.
+      if (!current) return;
+
+      if (current.url.startsWith("blob:")) URL.revokeObjectURL(current.url);
+
+      commit(
+        imagesRef.current.map((image) =>
+          image.id === draft.id
+            ? { ...image, url: remoteUrl, uploading: false }
+            : image
+        )
+      );
+    } catch (uploadError) {
+      const current = imagesRef.current.find((image) => image.id === draft.id);
+
+      if (current?.url.startsWith("blob:")) URL.revokeObjectURL(current.url);
+
+      commit(imagesRef.current.filter((image) => image.id !== draft.id));
+      setFileError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Image upload failed. Please try again."
+      );
+    }
+  }
+
   function addFiles(fileList: FileList | null) {
     if (!fileList?.length) return;
 
-    const remaining = MAX_LISTING_IMAGES - images.length;
+    const remaining = MAX_LISTING_IMAGES - imagesRef.current.length;
     if (remaining <= 0) {
       setFileError(
         `You can add up to ${MAX_LISTING_IMAGES} photos per listing.`
@@ -82,7 +129,7 @@ function ListingImageUpload({
     }
 
     const incoming = Array.from(fileList);
-    const accepted: ListingImageDraft[] = [];
+    const accepted: Array<{ draft: ListingImageDraft; file: File }> = [];
     let rejectedType = 0;
     let rejectedSize = 0;
 
@@ -96,15 +143,26 @@ function ListingImageUpload({
         continue;
       }
       accepted.push({
-        id: createImageId(file),
-        name: file.name,
-        size: file.size,
-        url: URL.createObjectURL(file),
+        draft: {
+          id: createImageId(file),
+          name: file.name,
+          size: file.size,
+          url: URL.createObjectURL(file),
+          uploading: true,
+        },
+        file,
       });
     }
 
     if (accepted.length) {
-      onChange([...images, ...accepted]);
+      setFileError(null);
+      commit([
+        ...imagesRef.current,
+        ...accepted.map(({ draft }) => draft),
+      ]);
+      accepted.forEach(({ draft, file }) => {
+        void upload(draft, file);
+      });
     }
 
     const problems: string[] = [];
@@ -121,14 +179,63 @@ function ListingImageUpload({
     if (incoming.length > remaining) {
       problems.push(`only ${MAX_LISTING_IMAGES} photos are allowed`);
     }
-    setFileError(problems.length ? `Some files were not added: ${problems.join(", ")}.` : null);
+    if (problems.length) {
+      setFileError(`Some files were not added: ${problems.join(", ")}.`);
+    }
   }
 
   function removeImage(id: string) {
-    const target = images.find((image) => image.id === id);
-    if (target) URL.revokeObjectURL(target.url);
+    const target = imagesRef.current.find((image) => image.id === id);
+
+    if (target?.url.startsWith("blob:")) URL.revokeObjectURL(target.url);
+
     setFileError(null);
-    onChange(images.filter((image) => image.id !== id));
+    commit(imagesRef.current.filter((image) => image.id !== id));
+  }
+
+  /** Adds an already-hosted image when the upload service is unavailable. */
+  function addImageUrl() {
+    const value = urlValue.trim();
+
+    if (!value) return;
+
+    if (imagesRef.current.length >= MAX_LISTING_IMAGES) {
+      setFileError(
+        `You can add up to ${MAX_LISTING_IMAGES} photos per listing.`
+      );
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(value);
+    } catch {
+      setFileError("Enter a valid image URL.");
+      return;
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      setFileError("Image URL must start with http:// or https://.");
+      return;
+    }
+
+    if (imagesRef.current.some((image) => image.url === value)) {
+      setFileError("That image is already added.");
+      return;
+    }
+
+    setFileError(null);
+    commit([
+      ...imagesRef.current,
+      {
+        id: createUrlImageId(),
+        name: parsed.pathname.split("/").filter(Boolean).pop() ?? "Linked image",
+        size: 0,
+        url: value,
+        uploading: false,
+      },
+    ]);
+    setUrlValue("");
   }
 
   function handleDragEnter(event: React.DragEvent<HTMLButtonElement>) {
@@ -155,11 +262,15 @@ function ListingImageUpload({
   }
 
   const message = error ?? fileError;
+  const isUploading = images.some((image) => image.uploading);
 
   return (
     <div>
       <FieldTitle className="text-sm font-semibold text-ink">
-        Item photos <span aria-hidden="true" className="text-brand">*</span>
+        Item photos{" "}
+        <span aria-hidden="true" className="text-brand">
+          *
+        </span>
       </FieldTitle>
 
       <input
@@ -210,6 +321,30 @@ function ListingImageUpload({
         </span>
       </button>
 
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <Input
+          value={urlValue}
+          onChange={(event) => setUrlValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              addImageUrl();
+            }
+          }}
+          placeholder="Or paste an image URL (https://…)"
+          aria-label="Image URL"
+          className="h-10 flex-1 rounded-lg bg-white text-sm"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={addImageUrl}
+          className="h-10 rounded-lg border-slate-200 px-4 text-xs font-semibold text-ink hover:bg-slate-50"
+        >
+          Add URL
+        </Button>
+      </div>
+
       {images.length ? (
         <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {images.map((image, index) => (
@@ -223,9 +358,15 @@ function ListingImageUpload({
                   alt={`Preview of ${image.name}`}
                   className="size-full object-cover"
                 />
-                {index === 0 ? (
+                {index === 0 && !image.uploading ? (
                   <span className="absolute top-2 left-2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold tracking-wide text-brand-foreground uppercase shadow-sm">
                     Cover
+                  </span>
+                ) : null}
+                {image.uploading ? (
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-ink/45 text-white backdrop-blur-[1px]">
+                    <Spinner className="size-4" />
+                    <span className="text-[10px] font-semibold">Uploading…</span>
                   </span>
                 ) : null}
                 <button
@@ -245,7 +386,11 @@ function ListingImageUpload({
                   {image.name}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {formatFileSize(image.size)}
+                  {image.uploading
+                    ? "Uploading…"
+                    : image.size > 0
+                      ? formatFileSize(image.size)
+                      : "Linked image"}
                 </p>
               </div>
             </li>
@@ -265,6 +410,7 @@ function ListingImageUpload({
         <FieldDescription id="listing-images-hint" className="mt-2">
           The first photo is used as the cover. Show the item from several
           angles.
+          {isUploading ? " Wait for the uploads to finish before submitting." : ""}
         </FieldDescription>
       )}
     </div>

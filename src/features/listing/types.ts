@@ -29,7 +29,11 @@ export type Listing = {
   condition?: string;
   location?: string;
   status?: string;
+  isFeatured?: boolean;
   /** Number of times the listing has been viewed. */
   views?: number;
   createdAt?: string;
 };
+
+/** Statuses the admin status endpoint accepts. */
+export type AdminListingStatus = "approved" | "rejected" | "sold";

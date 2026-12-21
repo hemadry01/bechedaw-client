@@ -24,13 +24,12 @@ function toOrderList(payload: OrdersPayload | null): Order[] {
   );
 }
 
-/** Admin: loads every order through the app's orders route. */
-export async function fetchAllOrders(): Promise<{
+async function fetchOrders(url: string): Promise<{
   orders: Order[];
   error?: string;
 }> {
   try {
-    const response = await fetch("/api/orders", {
+    const response = await fetch(url, {
       headers: { Accept: "application/json" },
       cache: "no-store",
     });
@@ -47,6 +46,30 @@ export async function fetchAllOrders(): Promise<{
   } catch {
     return { orders: [], error: NETWORK_ERROR };
   }
+}
+
+/** Admin: loads every order through the app's orders route. */
+export async function fetchAllOrders(): Promise<{
+  orders: Order[];
+  error?: string;
+}> {
+  return fetchOrders("/api/orders");
+}
+
+/** Seller: loads the orders placed on the signed-in seller's listings. */
+export async function fetchSellerOrders(): Promise<{
+  orders: Order[];
+  error?: string;
+}> {
+  return fetchOrders("/api/orders/seller");
+}
+
+/** Buyer: loads the signed-in user's own purchases. */
+export async function fetchMyOrders(): Promise<{
+  orders: Order[];
+  error?: string;
+}> {
+  return fetchOrders("/api/orders/mine");
 }
 
 /** Admin: moves an order to another status. */

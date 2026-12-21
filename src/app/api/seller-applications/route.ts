@@ -55,7 +55,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/seller-applicatio`, {
+    const response = await fetch(`${API_BASE_URL}/api/v1/seller-application`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
     });
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
 
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/v1/seller-applicatio`,
+      `${API_BASE_URL}/api/v1/seller-application`,
       {
         method: "POST",
         headers: {

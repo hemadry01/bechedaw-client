@@ -321,7 +321,7 @@ function UserMenu({
           </DropdownMenuItem>
           {isSeller && (
             <DropdownMenuItem
-              render={<Link href="/dashboard/listings" />}
+              render={<Link href="/dashboard/seller/listings" />}
               className={menuItemClass}
             >
               <Store className="size-4 text-brand" aria-hidden="true" />
@@ -527,7 +527,7 @@ function Navbar() {
                         />
                         {getUserRole(user.role) === "SELL" && (
                           <MobileAccountLink
-                            href="/dashboard/listings"
+                            href="/dashboard/seller/listings"
                             label="My Listings"
                             icon={Store}
                             onNavigate={() => setMobileOpen(false)}

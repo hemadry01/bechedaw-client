@@ -5,8 +5,8 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   ImageIcon,
-  Info,
   MapPin,
   Package,
   Wallet,
@@ -37,13 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { createListing, fetchSellerOptions } from "../api";
 import {
   LISTING_CONDITION_OPTIONS,
   LISTING_DESCRIPTION_MAX,
   LISTING_LOCATION_SUGGESTIONS,
-  LISTING_SELLER_OPTIONS,
   LISTING_TITLE_MAX,
   type ListingOption,
 } from "../data";
@@ -71,6 +72,7 @@ const CONTROL_CLASS = "h-11 rounded-lg bg-white px-3.5 text-sm";
 const FIELD_ORDER: ListingFieldName[] = [
   "images",
   "title",
+  "sellerId",
   "price",
   "category",
   "condition",
@@ -84,7 +86,9 @@ function focusField(field: ListingFieldName) {
       ? "listing-image-dropzone"
       : field === "condition"
         ? "listing-condition-new"
-        : `listing-${field}`;
+        : field === "sellerId"
+          ? "listing-seller"
+          : `listing-${field}`;
   document.getElementById(id)?.focus();
 }
 
@@ -146,9 +150,38 @@ function ListingCreateForm({
     React.useState<ListingDraft>(EMPTY_LISTING_DRAFT);
   const [images, setImages] = React.useState<ListingImageDraft[]>([]);
   const [errors, setErrors] = React.useState<ListingFieldErrors>({});
-  const [notice, setNotice] = React.useState<"invalid" | "validated" | null>(
-    null
+  const [notice, setNotice] = React.useState<"invalid" | null>(null);
+  const [sellerOptions, setSellerOptions] = React.useState<ListingOption[]>(
+    []
   );
+  const [sellerOptionsError, setSellerOptionsError] = React.useState<
+    string | null
+  >(null);
+  const [sellerOptionsLoading, setSellerOptionsLoading] =
+    React.useState(role === "ADMIN");
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [created, setCreated] = React.useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    if (role !== "ADMIN") return;
+
+    let active = true;
+
+    fetchSellerOptions().then((result) => {
+      if (!active) return;
+      setSellerOptions(result.sellers);
+      setSellerOptionsError(result.error ?? null);
+      setSellerOptionsLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [role]);
 
   function handleChange<K extends keyof ListingDraft>(
     field: K,
@@ -187,10 +220,22 @@ function ListingCreateForm({
     }
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (isSubmitting) return;
+
     const validationErrors = validateListing({ ...values, images });
+
+    if (role === "ADMIN" && !values.sellerId) {
+      validationErrors.sellerId =
+        "Choose the seller account for this listing.";
+    }
+
+    if (images.some((image) => image.uploading)) {
+      validationErrors.images = "Wait for the photos to finish uploading.";
+    }
+
     setErrors(validationErrors);
 
     const firstInvalid = FIELD_ORDER.find((field) => validationErrors[field]);
@@ -200,8 +245,38 @@ function ListingCreateForm({
       return;
     }
 
-    // Phase 1 has no backend: the form is validated but nothing is saved.
-    setNotice("validated");
+    setIsSubmitting(true);
+    setSubmitError(null);
+    setNotice(null);
+
+    const result = await createListing({
+      title: values.title.trim(),
+      description: values.description.trim(),
+      price: Number(values.price),
+      categoryId: values.category,
+      condition: values.condition as "new" | "used",
+      location: values.location.trim(),
+      images: images.map((image) => image.url),
+      sellerId: role === "ADMIN" ? values.sellerId : undefined,
+    });
+
+    setIsSubmitting(false);
+
+    if (result.error || !result.listing) {
+      setSubmitError(result.error ?? "The listing could not be created.");
+      return;
+    }
+
+    setCreated({ id: result.listing._id, title: result.listing.title });
+  }
+
+  function handleReset() {
+    setValues(EMPTY_LISTING_DRAFT);
+    setImages([]);
+    setErrors({});
+    setNotice(null);
+    setSubmitError(null);
+    setCreated(null);
   }
 
   const errorCount = Object.keys(errors).length;
@@ -315,7 +390,7 @@ function ListingCreateForm({
             </Field>
 
             {role === "ADMIN" ? (
-              <Field>
+              <Field data-invalid={Boolean(errors.sellerId)}>
                 <FieldLabel
                   htmlFor="listing-seller"
                   className="text-sm font-semibold text-ink"
@@ -327,29 +402,67 @@ function ListingCreateForm({
                 </FieldLabel>
                 <Select
                   name="sellerId"
-                  items={LISTING_SELLER_OPTIONS}
+                  items={sellerOptions}
                   value={values.sellerId || null}
                   onValueChange={(value) =>
                     handleChange("sellerId", value ?? "")
                   }
+                  disabled={
+                    sellerOptionsLoading || sellerOptions.length === 0
+                  }
                 >
                   <SelectTrigger
                     id="listing-seller"
+                    aria-invalid={Boolean(errors.sellerId)}
+                    aria-describedby={
+                      errors.sellerId
+                        ? "listing-seller-error"
+                        : "listing-seller-hint"
+                    }
                     className="h-11 w-full rounded-lg border-slate-200 bg-white px-3.5 text-sm text-ink"
                   >
-                    <SelectValue placeholder="Create on behalf of a seller" />
+                    <SelectValue
+                      placeholder={
+                        sellerOptionsLoading
+                          ? "Loading seller accounts…"
+                          : sellerOptions.length
+                            ? "Create on behalf of a seller"
+                            : "No seller accounts available"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    {LISTING_SELLER_OPTIONS.map((option) => (
+                    {sellerOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         {option.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <FieldDescription>
-                  Admins can create a listing for any seller account.
-                </FieldDescription>
+                {errors.sellerId ? (
+                  <FieldError
+                    id="listing-seller-error"
+                    errors={[{ message: errors.sellerId }]}
+                  />
+                ) : sellerOptionsError ? (
+                  <p className="text-xs text-destructive">
+                    {sellerOptionsError}
+                  </p>
+                ) : sellerOptionsLoading ? (
+                  <FieldDescription className="flex items-center gap-1.5">
+                    <Spinner className="size-3" />
+                    Loading seller accounts…
+                  </FieldDescription>
+                ) : sellerOptions.length === 0 ? (
+                  <p className="text-xs text-destructive">
+                    No seller accounts found. A user must become a seller
+                    before a listing can be created for them.
+                  </p>
+                ) : (
+                  <FieldDescription id="listing-seller-hint">
+                    Admins can create a listing for any seller account.
+                  </FieldDescription>
+                )}
               </Field>
             ) : null}
           </FieldGroup>
@@ -637,23 +750,54 @@ function ListingCreateForm({
             </Alert>
           ) : null}
 
-          {notice === "validated" ? (
+          {created ? (
             <Alert className="mb-5 border-brand/25 bg-brand-soft/60">
-              <Info aria-hidden="true" />
+              <CheckCircle2 aria-hidden="true" />
               <AlertTitle className="text-brand-dark">
-                Nothing was submitted yet
+                Listing created
               </AlertTitle>
               <AlertDescription className="text-slate-600">
-                This is the Phase 1 static UI. Your details passed the form
-                checks and are ready to be connected to the backend in Phase 2.
+                <p>
+                  &quot;{created.title}&quot; was saved as pending.{" "}
+                  {role === "ADMIN"
+                    ? "Approve it from the listings dashboard when you are ready to publish it."
+                    : "You can track its review status from your listings page."}
+                </p>
+                <Button
+                  render={
+                    <Link
+                      href={
+                        role === "ADMIN"
+                          ? "/admin/listings"
+                          : "/dashboard/seller/listings"
+                      }
+                    />
+                  }
+                  className="mt-3 h-9 rounded-lg bg-brand px-4 text-xs font-semibold text-brand-foreground hover:bg-brand-dark"
+                >
+                  View listings
+                </Button>
               </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {submitError ? (
+            <Alert
+              variant="destructive"
+              className="mb-5 border-destructive/30 bg-destructive/5"
+            >
+              <AlertCircle aria-hidden="true" />
+              <AlertTitle>Could not create the listing</AlertTitle>
+              <AlertDescription>{submitError}</AlertDescription>
             </Alert>
           ) : null}
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs leading-relaxed text-muted-foreground">
               Fields marked <span className="text-brand">*</span> are required.
-              Nothing is saved in this design phase.
+              {role === "ADMIN"
+                ? " New listings start as pending until an admin approves them."
+                : " Your listing is reviewed before it goes live."}
             </p>
 
             <div className="flex flex-col-reverse gap-3 sm:flex-row">
@@ -665,7 +809,7 @@ function ListingCreateForm({
                     href={
                       role === "ADMIN"
                         ? "/dashboard/admin"
-                        : "/dashboard/listings"
+                        : "/dashboard/seller/listings"
                     }
                   />
                 }
@@ -673,13 +817,31 @@ function ListingCreateForm({
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                className="h-11 rounded-lg bg-brand px-6 text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark"
-              >
-                Submit Listing
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Button>
+              {created ? (
+                <Button
+                  type="button"
+                  onClick={handleReset}
+                  className="h-11 rounded-lg bg-brand px-6 text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark"
+                >
+                  Create another
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={
+                    isSubmitting ||
+                    images.some((image) => image.uploading)
+                  }
+                  className="h-11 rounded-lg bg-brand px-6 text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {isSubmitting ? <Spinner className="size-4" /> : null}
+                  {isSubmitting ? "Submitting…" : "Submit Listing"}
+                  {isSubmitting ? null : (
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              )}
             </div>
           </div>
         </div>
