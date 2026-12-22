@@ -59,7 +59,7 @@ const HEAD_CLASS =
  */
 async function AdminListingsPanel() {
   const [listings, categories] = await Promise.all([
-    getListings().catch(() => null),
+    getListings({ includeUnpublished: true }).catch(() => null),
     getCategories().catch(() => []),
   ]);
 

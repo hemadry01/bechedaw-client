@@ -126,6 +126,27 @@ function timestamp(listing: Listing) {
   return Number.isNaN(time) ? 0 : time;
 }
 
+/**
+ * Whether a listing may appear in the public storefront.
+ * Pending and rejected listings stay visible only to their seller (dashboard)
+ * and to admins.
+ */
+export function isPublicListing(listing: { status?: string }): boolean {
+  return listing.status !== "pending" && listing.status !== "rejected";
+}
+
+/**
+ * Pins featured listings to the top of a feed.
+ * The sort is stable, so each group keeps the incoming order.
+ */
+export function sortFeaturedFirst<T extends { isFeatured?: boolean }>(
+  listings: T[]
+): T[] {
+  return [...listings].sort(
+    (a, b) => Number(b.isFeatured === true) - Number(a.isFeatured === true)
+  );
+}
+
 /** Sorts listings for the Browse Listings sort control. */
 export function sortListings(listings: Listing[], sort = "newest") {
   const sorted = [...listings];

@@ -1,3 +1,4 @@
+import { isPublicListing, sortFeaturedFirst } from "./filters";
 import { toListing } from "./mappers";
 import type { ApiListing, Listing } from "./types";
 
@@ -90,9 +91,12 @@ export async function searchListings(
     }
 
     return {
-      listings: (Array.isArray(payload?.data) ? payload.data : [])
-        .filter((listing) => listing?._id && listing?.title)
-        .map(toListing),
+      listings: sortFeaturedFirst(
+        (Array.isArray(payload?.data) ? payload.data : [])
+          .filter((listing) => listing?._id && listing?.title)
+          .filter(isPublicListing)
+          .map(toListing)
+      ),
     };
   } catch (error) {
     // An aborted request is expected while typing - report no failure.

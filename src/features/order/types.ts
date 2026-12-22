@@ -1,3 +1,5 @@
+import type { PaymentStatus } from "@/features/payment/types";
+
 /** Every status the backend order API accepts. */
 export const ORDER_STATUSES = [
   "pending",
@@ -45,6 +47,11 @@ export type ApiOrder = {
   buyerEmail?: string | null;
   sellerName?: string | null;
   sellerEmail?: string | null;
+  /** Payment fields written by the app's SSLCommerz routes. */
+  paymentStatus?: string | null;
+  paymentMethod?: string | null;
+  transactionId?: string | null;
+  paidAt?: string | null;
 };
 
 /** An order normalized for the admin UI. */
@@ -61,6 +68,11 @@ export type Order = {
   quantity: number;
   totalPrice: number;
   status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  paymentMethod?: string;
+  transactionId?: string;
+  /** ISO timestamp of the confirmed payment. */
+  paidAt?: string;
   /** ISO timestamp. */
   createdAt: string;
   /** ISO timestamp of the last status change. */

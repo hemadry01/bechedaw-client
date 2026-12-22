@@ -1,4 +1,9 @@
-import { sortListings, type ListingFilters } from "./filters";
+import {
+  isPublicListing,
+  sortFeaturedFirst,
+  sortListings,
+  type ListingFilters,
+} from "./filters";
 import { toListing } from "./mappers";
 import type { ApiListing, Listing } from "./types";
 
@@ -27,28 +32,56 @@ async function fetchListings(url: string): Promise<Listing[]> {
     .map(toListing);
 }
 
+/** Applies the storefront rules: hide unpublished listings, featured first. */
+function toStorefront(listings: Listing[]): Listing[] {
+  return sortFeaturedFirst(listings.filter(isPublicListing));
+}
+
 type GetListingsOptions = {
   /** Maximum number of listings to return. */
   limit?: number;
+  /** Include pending/rejected listings (admin dashboards only). */
+  includeUnpublished?: boolean;
 };
 
 /**
  * Fetches all listings from the Bechedaw API.
+ * Public feeds hide pending/rejected listings and show featured ones first;
+ * admin views opt out with `includeUnpublished`.
  * Intentionally uncached: listing pages stream fresh data on every request.
  */
 export async function getListings({
   limit,
+  includeUnpublished = false,
 }: GetListingsOptions = {}): Promise<Listing[]> {
-  const search = limit === undefined ? "" : `?limit=${limit}`;
+  const listings = await fetchListings(`${API_BASE_URL}/api/v1/listings`);
+  // The limit is applied after filtering so unpublished rows never eat slots.
+  const visible = includeUnpublished ? listings : toStorefront(listings);
 
-  return fetchListings(`${API_BASE_URL}/api/v1/listings${search}`);
+  return limit === undefined ? visible : visible.slice(0, limit);
 }
 
 /** Fetches the listings matching a keyword from the search endpoint. */
 export async function searchListings(keyword: string): Promise<Listing[]> {
-  return fetchListings(
+  const listings = await fetchListings(
     `${API_BASE_URL}/api/v1/listings/search?keyword=${encodeURIComponent(keyword)}`
   );
+
+  return toStorefront(listings);
+}
+
+/**
+ * Fetches the featured listings from the dedicated endpoint.
+ * The backend already returns approved, featured listings only; the
+ * storefront rules are applied again so the section stays consistent.
+ */
+export async function getFeaturedListings(limit?: number): Promise<Listing[]> {
+  const listings = await fetchListings(
+    `${API_BASE_URL}/api/v1/listings/featured`
+  );
+  const storefront = toStorefront(listings);
+
+  return limit === undefined ? storefront : storefront.slice(0, limit);
 }
 
 /**
@@ -139,7 +172,7 @@ export async function getFilteredListings(
       return true;
     });
 
-    return sortListings(narrowed, filters.sort);
+    return sortFeaturedFirst(sortListings(narrowed, filters.sort));
   }
 
   const conditions = filters.condition?.length
@@ -154,13 +187,13 @@ export async function getFilteredListings(
     ...new Map(
       responses.flat().map((listing) => [listing.id, listing])
     ).values(),
-  ];
+  ].filter(isPublicListing);
 
   const byCategory = filters.category
     ? listings.filter((listing) => listing.categoryId === filters.category)
     : listings;
 
-  return sortListings(byCategory, filters.sort);
+  return sortFeaturedFirst(sortListings(byCategory, filters.sort));
 }
 
 /** Fetches the listings that belong to a category. */

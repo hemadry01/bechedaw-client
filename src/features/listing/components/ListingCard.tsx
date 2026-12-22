@@ -47,7 +47,10 @@ function ListingCard({
             <span />
           )}
 
-          <ListingFavoriteButton title={listing.title} />
+          <ListingFavoriteButton
+            listingId={listing.id}
+            title={listing.title}
+          />
         </div>
       </div>
 

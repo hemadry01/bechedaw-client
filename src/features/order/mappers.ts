@@ -1,3 +1,4 @@
+import { toPaymentStatus } from "@/features/payment/types";
 import { isOrderStatus, type ApiOrder, type Order } from "./types";
 
 const FALLBACK_DATE = new Date(0).toISOString();
@@ -36,6 +37,10 @@ export function toOrder(api: ApiOrder): Order | null {
     quantity,
     totalPrice,
     status: api.status,
+    paymentStatus: toPaymentStatus(api.paymentStatus),
+    paymentMethod: api.paymentMethod?.trim() || undefined,
+    transactionId: api.transactionId?.trim() || undefined,
+    paidAt: api.paidAt ?? undefined,
     createdAt: api.createdAt ?? FALLBACK_DATE,
     updatedAt: api.updatedAt,
   };

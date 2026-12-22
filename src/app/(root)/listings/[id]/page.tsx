@@ -155,7 +155,11 @@ async function ListingDetails({ id }: { id: string }) {
             ) : null}
           </dl>
 
-          <ListingActions title={listing.title} />
+          <ListingActions
+            listingId={listing.id}
+            title={listing.title}
+            price={listing.price}
+          />
         </div>
       </div>
 

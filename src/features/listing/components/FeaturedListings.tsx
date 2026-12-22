@@ -2,13 +2,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 
-import { getListings } from "../api";
+import { getFeaturedListings } from "../api";
 import { ListingsGrid, ListingsGridSkeleton } from "./ListingsGrid";
 
 const GRID_COLUMNS = "xl:grid-cols-5";
 
 async function FeaturedListingsGrid() {
-  const listings = await getListings({ limit: 6 }).catch(() => null);
+  const listings = await getFeaturedListings(6).catch(() => null);
 
   return (
     <ListingsGrid

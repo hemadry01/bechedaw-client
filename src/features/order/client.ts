@@ -72,6 +72,46 @@ export async function fetchMyOrders(): Promise<{
   return fetchOrders("/api/orders/mine");
 }
 
+export type CreateOrderInput = {
+  listingId: string;
+  quantity: number;
+};
+
+/**
+ * Buyer: places an order for a listing.
+ * The buyer is taken from the session by the app's orders route.
+ */
+export async function createOrder(
+  input: CreateOrderInput
+): Promise<{ order?: Order; error?: string }> {
+  try {
+    const response = await fetch("/api/orders", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    });
+    const payload = await readPayload(response);
+
+    if (!response.ok) {
+      return {
+        error: payload?.message ?? "The order could not be placed.",
+      };
+    }
+
+    const order =
+      payload?.data && !Array.isArray(payload.data)
+        ? toOrder(payload.data)
+        : null;
+
+    return { order: order ?? undefined };
+  } catch {
+    return { error: NETWORK_ERROR };
+  }
+}
+
 /** Admin: moves an order to another status. */
 export async function updateOrderStatus(
   id: string,
