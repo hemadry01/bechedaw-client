@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock, Info, Store, XCircle } from "lucide-react";
 
-import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,11 +98,16 @@ const BecomeSellerPage = () => {
   }
 
   return (
-    <DashboardShell
-      title="Become a Seller"
-      description="Apply to open your own shop on Bechedaw."
-      icon="seller"
-    >
+    <div className="flex flex-col gap-6">
+      <header>
+        <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-workspace">
+          Become a seller
+        </h1>
+        <p className="mt-1.5 text-sm text-subtle">
+          Apply to open your own shop on Bechedaw.
+        </p>
+      </header>
+
       <div className="flex flex-col gap-5">
         {notice && (
           <Alert className="border-brand/30 bg-brand-soft text-ink">
@@ -244,7 +248,7 @@ const BecomeSellerPage = () => {
           </>
         )}
       </div>
-    </DashboardShell>
+    </div>
   );
 };
 

@@ -60,3 +60,46 @@ export async function deleteMyListing(id: string): Promise<{ error?: string }> {
     return { error: NETWORK_ERROR };
   }
 }
+
+/**
+ * Searches listings by keyword through the app's listings search route.
+ * Pass an `AbortSignal` to cancel stale requests while the user types.
+ */
+export async function searchListings(
+  keyword: string,
+  signal?: AbortSignal
+): Promise<{ listings: Listing[]; error?: string }> {
+  try {
+    const response = await fetch(
+      `/api/listings/search?keyword=${encodeURIComponent(keyword)}`,
+      {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal,
+      }
+    );
+    const payload = (await response
+      .json()
+      .catch(() => null)) as ListingsPayload | null;
+
+    if (!response.ok || payload?.success === false) {
+      return {
+        listings: [],
+        error: payload?.message ?? "Search results could not be loaded.",
+      };
+    }
+
+    return {
+      listings: (Array.isArray(payload?.data) ? payload.data : [])
+        .filter((listing) => listing?._id && listing?.title)
+        .map(toListing),
+    };
+  } catch (error) {
+    // An aborted request is expected while typing - report no failure.
+    if (error instanceof Error && error.name === "AbortError") {
+      return { listings: [] };
+    }
+
+    return { listings: [], error: NETWORK_ERROR };
+  }
+}

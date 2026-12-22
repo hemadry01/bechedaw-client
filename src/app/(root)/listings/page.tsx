@@ -67,7 +67,7 @@ async function BrowseListings({
               id="all-listings-heading"
               className="text-xl font-bold tracking-[-0.025em] text-ink sm:text-2xl"
             >
-              All Listings
+              {filters.q ? `Results for “${filters.q}”` : "All Listings"}
             </h2>
             {visibleListings !== null ? (
               <p className="mt-1 text-sm text-muted-foreground">
@@ -85,11 +85,17 @@ async function BrowseListings({
             listings={visibleListings}
             className={GRID_COLUMNS}
             emptyTitle={
-              isFiltered ? "No listings match your filters" : undefined
+              isFiltered
+                ? filters.q
+                  ? "No listings match your search"
+                  : "No listings match your filters"
+                : undefined
             }
             emptyDescription={
               isFiltered
-                ? "Try a different category, price range, condition, or location."
+                ? filters.q
+                  ? `Nothing was found for “${filters.q}”. Try a different keyword or clear the filters.`
+                  : "Try a different category, price range, condition, or location."
                 : undefined
             }
           />

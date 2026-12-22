@@ -102,7 +102,7 @@ function AdminDashboardHeader() {
               Orders
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href="/dashboard/settings" />}
+              render={<Link href="/dashboard/admin/settings" />}
               className={menuItemClass}
             >
               <UserRound className="size-4 text-teal" aria-hidden="true" />

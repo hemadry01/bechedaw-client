@@ -58,7 +58,7 @@ export type QuickAction = {
 };
 
 export const quickActions: QuickAction[] = [
-  { label: "Create new listing", href: "/dashboard/seller/listings" },
+  { label: "Become a seller", href: "/dashboard/become-seller" },
   { label: "View recent orders", href: "/dashboard/orders" },
   { label: "Manage profile", href: "/dashboard/settings" },
 ];

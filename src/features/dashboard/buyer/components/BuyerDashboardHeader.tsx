@@ -95,7 +95,7 @@ function BuyerDashboardHeader() {
               Wishlist
             </DropdownMenuItem>
             <DropdownMenuItem
-              render={<Link href="/dashboard/seller" />}
+              render={<Link href="/dashboard/become-seller" />}
               className={menuItemClass}
             >
               <Store className="size-4 text-teal" aria-hidden="true" />

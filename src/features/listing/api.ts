@@ -44,6 +44,13 @@ export async function getListings({
   return fetchListings(`${API_BASE_URL}/api/v1/listings${search}`);
 }
 
+/** Fetches the listings matching a keyword from the search endpoint. */
+export async function searchListings(keyword: string): Promise<Listing[]> {
+  return fetchListings(
+    `${API_BASE_URL}/api/v1/listings/search?keyword=${encodeURIComponent(keyword)}`
+  );
+}
+
 /**
  * Fetches a single listing by id.
  * Returns null when the API has no listing for the id (404, or 400 for a
@@ -98,13 +105,43 @@ function toFilterUrl(filters: ListingFilters, condition?: string) {
  * Fetches the listings matching the Browse Listings filters from the API
  * filter endpoint.
  *
- * The endpoint accepts a single condition value, so each selected condition
- * is requested separately and the results are merged. Category and sort are
- * applied after fetching because the endpoint supports neither.
+ * When a search keyword is present the search endpoint provides the matches
+ * and the remaining filters are applied in memory (the search endpoint only
+ * understands the keyword). Otherwise the endpoint accepts a single condition
+ * value, so each selected condition is requested separately and the results
+ * are merged. Category and sort are applied after fetching because the
+ * endpoint supports neither.
  */
 export async function getFilteredListings(
   filters: ListingFilters
 ): Promise<Listing[]> {
+  if (filters.q) {
+    const matches = await searchListings(filters.q);
+    const conditions = new Set(filters.condition ?? []);
+
+    const narrowed = matches.filter((listing) => {
+      if (filters.category && listing.categoryId !== filters.category) {
+        return false;
+      }
+      if (filters.minPrice !== undefined && listing.price < filters.minPrice) {
+        return false;
+      }
+      if (filters.maxPrice !== undefined && listing.price > filters.maxPrice) {
+        return false;
+      }
+      if (conditions.size && !conditions.has(listing.condition ?? "")) {
+        return false;
+      }
+      if (filters.location && listing.location !== filters.location) {
+        return false;
+      }
+
+      return true;
+    });
+
+    return sortListings(narrowed, filters.sort);
+  }
+
   const conditions = filters.condition?.length
     ? [...new Set(filters.condition)]
     : [undefined];

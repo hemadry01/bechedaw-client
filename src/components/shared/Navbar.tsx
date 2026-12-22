@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowRight,
   ChevronDown,
   LayoutDashboard,
   LogOut,
@@ -40,8 +41,16 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { searchListings } from "@/features/listing/client";
+import type { Listing } from "@/features/listing/types";
 import { signOut, useSession } from "@/lib/auth-client";
-import { getDashboardPath, getRoleLabel, getUserRole } from "@/lib/user-role";
+import {
+  getDashboardPath,
+  getRoleLabel,
+  getUserRole,
+  type UserRole,
+} from "@/lib/user-role";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
@@ -55,6 +64,24 @@ const NAV_LINKS = [
 function isActivePath(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** Account-menu destinations that exist inside each role's dashboard. */
+function getAccountLinks(role: UserRole) {
+  return {
+    orders:
+      role === "SELL"
+        ? "/dashboard/seller/orders"
+        : role === "ADMIN"
+          ? "/admin/orders"
+          : "/dashboard/orders",
+    settings:
+      role === "SELL"
+        ? "/dashboard/seller/settings"
+        : role === "ADMIN"
+          ? "/dashboard/admin/settings"
+          : "/dashboard/settings",
+  };
 }
 
 function Logo({
@@ -117,6 +144,21 @@ function Logo({
   );
 }
 
+const SUGGESTION_PRICE_FORMAT = new Intl.NumberFormat("en-US");
+
+function formatSuggestionPrice(price: number) {
+  return `৳ ${SUGGESTION_PRICE_FORMAT.format(price)}`;
+}
+
+const MIN_SEARCH_LENGTH = 2;
+const MAX_SUGGESTIONS = 6;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Navbar search field backed by `GET /api/listings/search` (which proxies the
+ * backend `/api/v1/listings/search` endpoint). Shows live suggestions while
+ * typing and opens the Browse Listings page with `?q=` on submit.
+ */
 function SearchForm({
   className,
   onSubmitted,
@@ -126,42 +168,226 @@ function SearchForm({
 }) {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
+  const [results, setResults] = React.useState<Listing[]>([]);
+  const [isSearching, setIsSearching] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [activeIndex, setActiveIndex] = React.useState(-1);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const listboxId = React.useId();
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const keyword = query.trim();
+  const showSuggestions = isOpen && keyword.length >= MIN_SEARCH_LENGTH;
+
+  React.useEffect(() => {
+    if (keyword.length < MIN_SEARCH_LENGTH) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const timer = window.setTimeout(() => {
+      searchListings(keyword, controller.signal).then((result) => {
+        if (cancelled) return;
+
+        setResults(result.listings.slice(0, MAX_SUGGESTIONS));
+        setError(result.error ?? null);
+        setIsSearching(false);
+      });
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [keyword]);
+
+  React.useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+        setActiveIndex(-1);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  function closeSuggestions() {
+    setIsOpen(false);
+    setActiveIndex(-1);
+  }
+
+  function handleQueryChange(value: string) {
+    setQuery(value);
+    setActiveIndex(-1);
+    setError(null);
+
+    if (value.trim().length < MIN_SEARCH_LENGTH) {
+      setResults([]);
+      setIsSearching(false);
+      setIsOpen(false);
+      return;
+    }
+
+    setIsSearching(true);
+    setIsOpen(true);
+  }
+
+  function viewAllResults() {
     const q = query.trim();
+
     router.push(q ? `/listings?q=${encodeURIComponent(q)}` : "/listings");
+    closeSuggestions();
     onSubmitted?.();
   }
 
+  function goToListing(listing: Listing) {
+    router.push(`/listings/${listing.id}`);
+    closeSuggestions();
+    onSubmitted?.();
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const active = activeIndex >= 0 ? results[activeIndex] : undefined;
+
+    if (active) {
+      goToListing(active);
+      return;
+    }
+
+    viewAllResults();
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      closeSuggestions();
+      return;
+    }
+
+    if (!showSuggestions || results.length === 0) return;
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => (index + 1) % results.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) =>
+        index <= 0 ? results.length - 1 : index - 1
+      );
+    }
+  }
+
   return (
-    <form
-      role="search"
-      onSubmit={handleSubmit}
-      className={cn("w-full", className)}
-    >
-      <InputGroup className="h-10 w-full rounded-lg border-transparent bg-[#f4f5f7] shadow-none transition-[color,box-shadow,border-color] has-[[data-slot=input-group-control]:focus-visible]:border-brand/40 has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-brand/15 dark:bg-[#f4f5f7] dark:has-disabled:[&:not(:has([popover]_:disabled))]:bg-[#f4f5f7]">
-        <InputGroupInput
-          type="text"
-          name="q"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search products..."
-          aria-label="Search products"
-          className="h-full pr-1 pl-4 text-sm text-ink placeholder:text-slate-400 md:text-sm dark:bg-transparent"
-        />
-        <InputGroupAddon align="inline-end" className="pr-1.5">
-          <InputGroupButton
-            type="submit"
-            size="icon-sm"
-            aria-label="Search"
-            className="text-ink hover:bg-black/5 hover:text-brand"
+    <div ref={containerRef} className={cn("relative w-full", className)}>
+      <form role="search" onSubmit={handleSubmit} className="w-full">
+        <InputGroup className="h-10 w-full rounded-lg border-transparent bg-[#f4f5f7] shadow-none transition-[color,box-shadow,border-color] has-[[data-slot=input-group-control]:focus-visible]:border-brand/40 has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-brand/15 dark:bg-[#f4f5f7] dark:has-disabled:[&:not(:has([popover]_:disabled))]:bg-[#f4f5f7]">
+          <InputGroupInput
+            type="text"
+            name="q"
+            value={query}
+            onChange={(event) => handleQueryChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            onFocus={() => {
+              if (results.length > 0 && keyword.length >= MIN_SEARCH_LENGTH) {
+                setIsOpen(true);
+              }
+            }}
+            placeholder="Search products..."
+            aria-label="Search products"
+            role="combobox"
+            aria-expanded={showSuggestions}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              showSuggestions && activeIndex >= 0
+                ? `${listboxId}-option-${activeIndex}`
+                : undefined
+            }
+            className="h-full pr-1 pl-4 text-sm text-ink placeholder:text-slate-400 md:text-sm dark:bg-transparent"
+          />
+          <InputGroupAddon align="inline-end" className="pr-1.5">
+            <InputGroupButton
+              type="submit"
+              size="icon-sm"
+              aria-label="Search"
+              className="text-ink hover:bg-black/5 hover:text-brand"
+            >
+              <SearchIcon className="size-[18px]" />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+
+      {showSuggestions ? (
+        <div className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_18px_50px_-20px_rgba(15,28,45,0.35)]">
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label="Search results"
+            className="max-h-[320px] overflow-y-auto p-1.5"
           >
-            <SearchIcon className="size-[18px]" />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </form>
+            {isSearching && results.length === 0 ? (
+              <p className="flex items-center gap-2 px-2.5 py-3 text-sm text-muted-foreground">
+                <Spinner className="size-4" />
+                Searching…
+              </p>
+            ) : error ? (
+              <p className="px-2.5 py-3 text-sm text-destructive">{error}</p>
+            ) : results.length === 0 ? (
+              <p className="px-2.5 py-3 text-sm text-muted-foreground">
+                No listings found for “{keyword}”.
+              </p>
+            ) : (
+              results.map((listing, index) => (
+                <button
+                  key={listing.id}
+                  id={`${listboxId}-option-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  tabIndex={-1}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => goToListing(listing)}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+                    index === activeIndex
+                      ? "bg-brand-soft text-brand"
+                      : "text-ink hover:bg-brand-soft/60"
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">
+                      {listing.title}
+                    </span>
+                    {listing.location ? (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {listing.location}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="shrink-0 text-sm font-bold text-brand">
+                    {formatSuggestionPrice(listing.price)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={viewAllResults}
+            className="flex w-full items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+          >
+            View all results for “{keyword}”
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -253,6 +479,7 @@ function UserMenu({
   const role = getUserRole(user.role);
   const isSeller = role === "SELL";
   const dashboardHref = getDashboardPath(role);
+  const { orders: ordersHref, settings: settingsHref } = getAccountLinks(role);
 
   return (
     <DropdownMenu>
@@ -329,14 +556,14 @@ function UserMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            render={<Link href="/dashboard/orders" />}
+            render={<Link href={ordersHref} />}
             className={menuItemClass}
           >
             <Package className="size-4 text-brand" aria-hidden="true" />
             My Orders
           </DropdownMenuItem>
           <DropdownMenuItem
-            render={<Link href="/dashboard/settings" />}
+            render={<Link href={settingsHref} />}
             className={menuItemClass}
           >
             <Settings className="size-4 text-brand" aria-hidden="true" />
@@ -388,6 +615,8 @@ function Navbar() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
   const user = session?.user;
+  const role = getUserRole(user?.role);
+  const accountLinks = getAccountLinks(role);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
@@ -525,7 +754,7 @@ function Navbar() {
                           icon={LayoutDashboard}
                           onNavigate={() => setMobileOpen(false)}
                         />
-                        {getUserRole(user.role) === "SELL" && (
+                        {role === "SELL" && (
                           <MobileAccountLink
                             href="/dashboard/seller/listings"
                             label="My Listings"
@@ -534,13 +763,13 @@ function Navbar() {
                           />
                         )}
                         <MobileAccountLink
-                          href="/dashboard/orders"
+                          href={accountLinks.orders}
                           label="My Orders"
                           icon={Package}
                           onNavigate={() => setMobileOpen(false)}
                         />
                         <MobileAccountLink
-                          href="/dashboard/settings"
+                          href={accountLinks.settings}
                           label="Profile Settings"
                           icon={Settings}
                           onNavigate={() => setMobileOpen(false)}

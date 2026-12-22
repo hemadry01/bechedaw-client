@@ -22,6 +22,8 @@ export const SORT_OPTIONS = [
 
 /** Filters applied to the Browse Listings page, mirrored in the URL. */
 export type ListingFilters = {
+  /** Search keyword from the navbar search field. */
+  q?: string;
   category?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -68,6 +70,7 @@ export function parseListingFilters(
   params: ListingSearchParams
 ): ListingFilters {
   return {
+    q: firstValue(params.q)?.trim() || undefined,
     category: firstValue(params.category) || undefined,
     minPrice: toNumber(firstValue(params.minPrice)),
     maxPrice: toNumber(firstValue(params.maxPrice)),
@@ -81,6 +84,9 @@ export function parseListingFilters(
 export function toListingQueryString(filters: ListingFilters): string {
   const params = new URLSearchParams();
 
+  if (filters.q) {
+    params.set("q", filters.q);
+  }
   if (filters.sort && filters.sort !== "newest") {
     params.set("sort", filters.sort);
   }
@@ -103,10 +109,11 @@ export function toListingQueryString(filters: ListingFilters): string {
   return params.toString();
 }
 
-/** Whether the user narrowed the results with the filter panel. */
+/** Whether the user narrowed the results with search or the filter panel. */
 export function hasActiveFilters(filters: ListingFilters): boolean {
   return Boolean(
-    filters.category ||
+    filters.q ||
+      filters.category ||
       filters.minPrice !== undefined ||
       filters.maxPrice !== undefined ||
       filters.condition?.length ||

@@ -73,6 +73,7 @@ function ListingsFilters({
 
   function applyFilters() {
     navigate({
+      q: initial.q,
       sort: initial.sort,
       category: category || undefined,
       minPrice: price[0] > PRICE_MIN ? price[0] : undefined,
@@ -87,7 +88,7 @@ function ListingsFilters({
     setPrice([PRICE_MIN, PRICE_MAX]);
     setConditions([]);
     setLocation("");
-    navigate({});
+    navigate({ q: initial.q });
   }
 
   return (
