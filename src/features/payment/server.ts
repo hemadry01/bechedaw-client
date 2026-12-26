@@ -111,3 +111,149 @@ export async function setOrderPaymentUnlessPaid(
     }
   );
 }
+
+export type PaymentsApiPayload = {
+  success?: boolean;
+  message?: string;
+  data?: unknown;
+};
+
+type PaymentRecordDoc = {
+  buyerId?: unknown;
+  orderId?: unknown;
+  [key: string]: unknown;
+};
+
+type OrderRecordDoc = {
+  _id?: unknown;
+  buyerId?: unknown;
+  listingId?: unknown;
+  sellerId?: unknown;
+  status?: string;
+  paymentStatus?: string;
+  totalPrice?: unknown;
+};
+
+type ListingRecordDoc = {
+  _id?: unknown;
+  title?: string;
+};
+
+type UserRecordDoc = {
+  _id?: unknown;
+  name?: string;
+  email?: string;
+};
+
+function collectObjectIds(values: unknown[]): ObjectId[] {
+  const ids = new Map<string, ObjectId>();
+
+  for (const value of values) {
+    const id = String(value ?? "");
+
+    if (ObjectId.isValid(id) && !ids.has(id)) {
+      ids.set(id, new ObjectId(id));
+    }
+  }
+
+  return [...ids.values()];
+}
+
+async function findPaymentOrders(ids: ObjectId[]): Promise<OrderRecordDoc[]> {
+  if (ids.length === 0) return [];
+
+  try {
+    return (await db
+      .collection("orders")
+      .find({ _id: { $in: ids } })
+      .toArray()) as OrderRecordDoc[];
+  } catch {
+    return [];
+  }
+}
+
+async function findPaymentListings(
+  ids: ObjectId[]
+): Promise<ListingRecordDoc[]> {
+  if (ids.length === 0) return [];
+
+  try {
+    return (await db
+      .collection("listings")
+      .find({ _id: { $in: ids } }, { projection: { title: 1 } })
+      .toArray()) as ListingRecordDoc[];
+  } catch {
+    return [];
+  }
+}
+
+async function findPaymentUsers(ids: ObjectId[]): Promise<UserRecordDoc[]> {
+  if (ids.length === 0) return [];
+
+  try {
+    return (await db
+      .collection("user")
+      .find({ _id: { $in: ids } }, { projection: { name: 1, email: 1 } })
+      .toArray()) as UserRecordDoc[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Joins buyer, seller, order and listing details onto payment transactions
+ * returned by the backend payment API. Best effort so payments still render
+ * when a lookup fails.
+ */
+export async function withPaymentDetails(
+  payload: PaymentsApiPayload
+): Promise<PaymentsApiPayload> {
+  if (!Array.isArray(payload.data)) return payload;
+
+  const payments = payload.data as PaymentRecordDoc[];
+  const orders = await findPaymentOrders(
+    collectObjectIds(payments.map((payment) => payment.orderId))
+  );
+  const ordersById = new Map(orders.map((order) => [String(order._id), order]));
+
+  const [listings, users] = await Promise.all([
+    findPaymentListings(
+      collectObjectIds(orders.map((order) => order.listingId))
+    ),
+    findPaymentUsers(
+      collectObjectIds([
+        ...payments.map((payment) => payment.buyerId),
+        ...orders.map((order) => order.buyerId),
+      ])
+    ),
+  ]);
+
+  const listingsById = new Map(
+    listings.map((listing) => [String(listing._id), listing])
+  );
+  const usersById = new Map(users.map((user) => [String(user._id), user]));
+
+  return {
+    ...payload,
+    data: payments.map((payment) => {
+      const order = ordersById.get(String(payment.orderId));
+      const buyer = usersById.get(String(payment.buyerId ?? order?.buyerId));
+      const seller = usersById.get(String(order?.sellerId));
+      const listing = listingsById.get(String(order?.listingId));
+      const orderTotal = Number(order?.totalPrice);
+
+      return {
+        ...payment,
+        buyerName: buyer?.name ?? null,
+        buyerEmail: buyer?.email ?? null,
+        listingId: order?.listingId ? String(order.listingId) : null,
+        listingTitle: listing?.title ?? null,
+        sellerName: seller?.name ?? null,
+        sellerEmail: seller?.email ?? null,
+        orderStatus: order?.status ?? null,
+        orderPaymentStatus: order?.paymentStatus ?? null,
+        orderTotalPrice: Number.isFinite(orderTotal) ? orderTotal : null,
+      };
+    }),
+  };
+}

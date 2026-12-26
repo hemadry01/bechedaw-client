@@ -1,3 +1,6 @@
+import { sortPaymentRecords, toPaymentRecord } from "./admin-mappers";
+import type { ApiPayment, PaymentRecord } from "./admin-types";
+
 type PaymentPayload = {
   message?: string;
   data?: {
@@ -5,7 +8,58 @@ type PaymentPayload = {
   };
 };
 
+type PaymentsPayload = {
+  message?: string;
+  data?: ApiPayment | ApiPayment[];
+};
+
 const NETWORK_ERROR = "Unable to reach the payment service. Please try again.";
+
+async function fetchPayments(url: string): Promise<{
+  payments: PaymentRecord[];
+  error?: string;
+}> {
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const payload = (await response.json().catch(() => null)) as
+      | PaymentsPayload
+      | null;
+
+    if (!response.ok) {
+      return {
+        payments: [],
+        error: payload?.message ?? "Payments could not be loaded.",
+      };
+    }
+
+    const items = Array.isArray(payload?.data)
+      ? payload.data
+      : payload?.data
+        ? [payload.data]
+        : [];
+
+    return {
+      payments: sortPaymentRecords(
+        items
+          .map(toPaymentRecord)
+          .filter((payment): payment is PaymentRecord => payment !== null)
+      ),
+    };
+  } catch {
+    return { payments: [], error: NETWORK_ERROR };
+  }
+}
+
+/** Seller: loads payments linked to the signed-in seller's orders. */
+export async function fetchMyPayments(): Promise<{
+  payments: PaymentRecord[];
+  error?: string;
+}> {
+  return fetchPayments("/api/payments/my-payments");
+}
 
 /**
  * Starts a hosted checkout for an order through the app's payment route,
