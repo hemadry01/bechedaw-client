@@ -1,14 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { buyerStats } from "@/features/dashboard/buyer/data";
+import type { BuyerStat } from "@/features/dashboard/buyer/data";
 
-function BuyerStatsCards() {
+function BuyerStatsCards({ stats }: { stats: BuyerStat[] }) {
   return (
     <section
       aria-label="Account overview"
       className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
     >
-      {buyerStats.map((stat) => (
+      {stats.map((stat) => (
         <Card
           key={stat.label}
           className="gap-0 rounded-2xl py-5 ring-hairline"

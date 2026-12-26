@@ -18,10 +18,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  spendingData,
-  spendingPeriods,
-  type SpendingPeriod,
+import type {
+  SpendingPeriod,
+  SpendingPoint,
 } from "@/features/dashboard/buyer/data";
 
 const chartConfig = {
@@ -31,12 +30,23 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-function SpendingOverview() {
-  const [period, setPeriod] = React.useState<SpendingPeriod>(spendingPeriods[0]);
+function SpendingOverview({
+  data,
+  periods,
+}: {
+  data: SpendingPoint[];
+  periods: SpendingPeriod[];
+}) {
+  const [periodLabel, setPeriodLabel] = React.useState(
+    periods[0]?.label ?? ""
+  );
+  const period =
+    periods.find((item) => item.label === periodLabel) ??
+    periods[0] ?? { label: "Last 6 months", months: [] };
 
   const visibleData = React.useMemo(
-    () => spendingData.filter((point) => period.months.includes(point.month)),
-    [period]
+    () => data.filter((point) => period.months.includes(point.month)),
+    [data, period.months]
   );
 
   return (
@@ -68,11 +78,12 @@ function SpendingOverview() {
             <DropdownMenuRadioGroup
               value={period.label}
               onValueChange={(value) => {
-                const next = spendingPeriods.find((item) => item.label === value);
-                if (next) setPeriod(next);
+                if (periods.some((item) => item.label === value)) {
+                  setPeriodLabel(value);
+                }
               }}
             >
-              {spendingPeriods.map((item) => (
+              {periods.map((item) => (
                 <DropdownMenuRadioItem
                   key={item.label}
                   value={item.label}
