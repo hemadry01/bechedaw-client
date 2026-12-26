@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { MongoClient, type Db } from "mongodb";
+import { MongoClient, MongoNetworkError, type Collection, type Db } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
 const DB_NAME = "bechedawDB";
@@ -62,6 +62,49 @@ function getDb(): Db {
   return state.db;
 }
 
+function isTopologyClosedError(error: unknown): error is Error {
+  return error instanceof Error && error.name === "MongoTopologyClosedError";
+}
+
+/**
+ * Better Auth creates its unique indexes once per adapter instance and only
+ * retries when the driver reports a network/server-selection error. If the
+ * topology closes mid-build (e.g. the initial Atlas connection fails), the
+ * driver throws MongoTopologyClosedError, which the adapter treats as
+ * permanent and never retries until restart. Translate it during index builds
+ * so the adapter schedules its next-operation retry against the fresh client
+ * created after `reset` runs.
+ */
+function wrapCollection<T extends Collection>(
+  collection: T,
+  ownerClient: MongoClient,
+): T {
+  return new Proxy(collection, {
+    get(target, property) {
+      if (property === "createIndex") {
+        return (...args: Parameters<Collection["createIndex"]>) =>
+          Promise.resolve()
+            .then(() => target.createIndex(...args))
+            .catch((error: unknown) => {
+              if (!isTopologyClosedError(error)) {
+                throw error;
+              }
+
+              if (state.client === ownerClient) {
+                state.client = null;
+                state.db = null;
+              }
+
+              throw new MongoNetworkError(error.message, { cause: error });
+            });
+      }
+
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 /** Always delegates to the current MongoClient/database connection. */
 const client = new Proxy({} as MongoClient, {
   get(_target, property) {
@@ -73,6 +116,17 @@ const client = new Proxy({} as MongoClient, {
 
 const db = new Proxy({} as Db, {
   get(_target, property) {
+    if (property === "collection") {
+      return (name: string, options?: Parameters<Db["collection"]>[1]) => {
+        const ownerClient = getClient();
+        const activeDb = getDb();
+        return wrapCollection(
+          activeDb.collection(name, options),
+          ownerClient,
+        );
+      };
+    }
+
     const activeDb = getDb();
     const value = Reflect.get(activeDb, property, activeDb);
     return typeof value === "function" ? value.bind(activeDb) : value;
