@@ -70,7 +70,13 @@ const ROLE_OPTIONS = [
 
 type Role = (typeof ROLE_OPTIONS)[number]["value"];
 
-type FieldName = "name" | "email" | "password" | "profileImage" | "role";
+type FieldName =
+  | "name"
+  | "email"
+  | "password"
+  | "confirmPassword"
+  | "profileImage"
+  | "role";
 type FormErrors = Partial<Record<FieldName, string>> &
   SellerApplicationFieldErrors;
 
@@ -78,6 +84,7 @@ type FormValues = {
   name: string;
   email: string;
   password: string;
+  confirmPassword: string;
   role: Role | null;
   profileImage: string | null;
 };
@@ -114,6 +121,13 @@ function validateField(field: FieldName, values: FormValues): string | undefined
       }
       return undefined;
     }
+    case "confirmPassword": {
+      if (!values.confirmPassword) return "Please confirm your password.";
+      if (values.confirmPassword !== values.password) {
+        return "Passwords do not match.";
+      }
+      return undefined;
+    }
     case "profileImage": {
       if (!values.profileImage) return "Profile image is required.";
       return undefined;
@@ -130,6 +144,7 @@ function validateForm(values: FormValues): Partial<Record<FieldName, string>> {
     "name",
     "email",
     "password",
+    "confirmPassword",
     "profileImage",
     "role",
   ];
@@ -185,10 +200,12 @@ const SignupPage = () => {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [role, setRole] = React.useState<Role | null>(null);
   const [profileImage, setProfileImage] = React.useState<string | null>(null);
   const [imagePreview, setImagePreview] = React.useState<string | null>(null);
   const [showPassword, setShowPassword] = React.useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const [errors, setErrors] = React.useState<FormErrors>({});
   const [sellerValues, setSellerValues] =
     React.useState<SellerApplicationValues>(EMPTY_SELLER_APPLICATION);
@@ -208,7 +225,7 @@ const SignupPage = () => {
   }, []);
 
   function getValues(): FormValues {
-    return { name, email, password, role, profileImage };
+    return { name, email, password, confirmPassword, role, profileImage };
   }
 
   function clearFieldError(field: FieldName | SellerApplicationFieldName) {
@@ -340,6 +357,7 @@ const SignupPage = () => {
           "name",
           "email",
           "password",
+          "confirmPassword",
           "profileImage",
           "role",
           ...(role === "SELL"
@@ -414,10 +432,12 @@ const SignupPage = () => {
     setName("");
     setEmail("");
     setPassword("");
+    setConfirmPassword("");
     setRole(null);
     setProfileImage(null);
     setImagePreview(null);
     setShowPassword(false);
+    setShowConfirmPassword(false);
     setSellerValues(EMPTY_SELLER_APPLICATION);
     setErrors({});
   }
@@ -622,6 +642,7 @@ const SignupPage = () => {
                       onChange={(event) => {
                         setPassword(event.target.value);
                         clearFieldError("password");
+                        clearFieldError("confirmPassword");
                         setSuccessMessage(null);
                       }}
                       onBlur={() => handleBlur("password")}
@@ -661,6 +682,65 @@ const SignupPage = () => {
                     errors={
                       errors.password
                         ? [{ message: errors.password }]
+                        : undefined
+                    }
+                  />
+                </Field>
+
+                <Field data-invalid={Boolean(errors.confirmPassword)}>
+                  <FieldLabel htmlFor="confirmPassword">
+                    Confirm Password <span aria-hidden="true">*</span>
+                  </FieldLabel>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      type={showConfirmPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder="Re-enter your password"
+                      value={confirmPassword}
+                      onChange={(event) => {
+                        setConfirmPassword(event.target.value);
+                        clearFieldError("confirmPassword");
+                        setSuccessMessage(null);
+                      }}
+                      onBlur={() => handleBlur("confirmPassword")}
+                      aria-invalid={Boolean(errors.confirmPassword)}
+                      aria-describedby={
+                        errors.confirmPassword
+                          ? "confirmPassword-error"
+                          : undefined
+                      }
+                      required
+                      minLength={6}
+                      className="h-10 rounded-lg bg-white pr-11 pl-3.5"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() =>
+                        setShowConfirmPassword((visible) => !visible)
+                      }
+                      aria-label={
+                        showConfirmPassword
+                          ? "Hide confirm password"
+                          : "Show confirm password"
+                      }
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 text-slate-500 hover:bg-slate-100 hover:text-ink"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="size-4" aria-hidden="true" />
+                      )}
+                    </Button>
+                  </div>
+                  <FieldError
+                    id="confirmPassword-error"
+                    errors={
+                      errors.confirmPassword
+                        ? [{ message: errors.confirmPassword }]
                         : undefined
                     }
                   />

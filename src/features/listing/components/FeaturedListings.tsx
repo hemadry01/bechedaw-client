@@ -5,10 +5,13 @@ import { ArrowRight } from "lucide-react";
 import { getFeaturedListings } from "../api";
 import { ListingsGrid, ListingsGridSkeleton } from "./ListingsGrid";
 
+const FEATURED_LISTINGS_LIMIT = 5;
 const GRID_COLUMNS = "xl:grid-cols-5";
 
 async function FeaturedListingsGrid() {
-  const listings = await getFeaturedListings(6).catch(() => null);
+  const listings = await getFeaturedListings(FEATURED_LISTINGS_LIMIT).catch(
+    () => null
+  );
 
   return (
     <ListingsGrid
@@ -47,7 +50,10 @@ function FeaturedListings() {
         <div className="mt-5">
           <Suspense
             fallback={
-              <ListingsGridSkeleton className={GRID_COLUMNS} />
+              <ListingsGridSkeleton
+                count={FEATURED_LISTINGS_LIMIT}
+                className={GRID_COLUMNS}
+              />
             }
           >
             <FeaturedListingsGrid />

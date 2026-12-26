@@ -85,8 +85,12 @@ export async function PATCH(
       }
     }
 
+    const sellerQuery =
+      role === "ADMIN"
+        ? ""
+        : `?sellerId=${encodeURIComponent(session.user.id)}`;
     const { payload, status } = await callOrdersApi(
-      `/${encodeURIComponent(id)}/status`,
+      `/${encodeURIComponent(id)}/status${sellerQuery}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -119,8 +123,27 @@ export async function DELETE(
   const { id } = await params;
 
   try {
+    const { payload: orderPayload } = await callOrdersApi(
+      `/${encodeURIComponent(id)}`
+    );
+    const order = (
+      orderPayload as { data?: { buyerId?: string } } | null
+    )?.data;
+
+    if (!order) {
+      return NextResponse.json(
+        { success: false, message: "Order not found." },
+        { status: 404 }
+      );
+    }
+
+    const buyerId = String(order.buyerId ?? "");
+    const buyerQuery = buyerId
+      ? `?buyerId=${encodeURIComponent(buyerId)}`
+      : "";
+
     const { payload, status } = await callOrdersApi(
-      `/${encodeURIComponent(id)}`,
+      `/${encodeURIComponent(id)}${buyerQuery}`,
       { method: "DELETE" }
     );
 

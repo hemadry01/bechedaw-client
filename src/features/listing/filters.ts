@@ -1,5 +1,8 @@
 import type { Listing } from "./types";
 
+/** Number of listings shown on each page of the browse feeds. */
+export const LISTINGS_PAGE_SIZE = 12;
+
 /** Lowest price selectable in the Browse Listings price filter. */
 export const PRICE_MIN = 0;
 /** Highest price selectable in the Browse Listings price filter. */
@@ -80,8 +83,64 @@ export function parseListingFilters(
   };
 }
 
-/** Serializes filters back into a query string (without the leading `?`). */
-export function toListingQueryString(filters: ListingFilters): string {
+/** Reads a 1-based page number from the URL, defaulting to page 1. */
+export function parsePageNumber(
+  value: string | string[] | undefined
+): number {
+  const raw = firstValue(value);
+
+  if (!raw) {
+    return 1;
+  }
+
+  const parsed = Number(raw);
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+export type PaginatedResult<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  /** 1-based index of the first item on the page (0 when empty). */
+  startIndex: number;
+  /** 1-based index of the last item on the page (0 when empty). */
+  endIndex: number;
+};
+
+/** Slices items into pages, clamping an out-of-range page to the last page. */
+export function paginate<T>(
+  items: T[],
+  requestedPage: number,
+  pageSize = LISTINGS_PAGE_SIZE
+): PaginatedResult<T> {
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, requestedPage), totalPages);
+  const offset = (page - 1) * pageSize;
+  const pageItems = items.slice(offset, offset + pageSize);
+
+  return {
+    items: pageItems,
+    page,
+    pageSize,
+    total,
+    totalPages,
+    startIndex: total === 0 ? 0 : offset + 1,
+    endIndex: total === 0 ? 0 : offset + pageItems.length,
+  };
+}
+
+/**
+ * Serializes filters back into a query string (without the leading `?`).
+ * Pages after the first are included as `page`.
+ */
+export function toListingQueryString(
+  filters: ListingFilters,
+  page = 1
+): string {
   const params = new URLSearchParams();
 
   if (filters.q) {
@@ -105,8 +164,21 @@ export function toListingQueryString(filters: ListingFilters): string {
   if (filters.location) {
     params.set("location", filters.location);
   }
+  if (page > 1) {
+    params.set("page", String(page));
+  }
 
   return params.toString();
+}
+
+/** Builds the Browse Listings URL for the filters and page. */
+export function toListingsHref(
+  filters: ListingFilters,
+  page = 1
+): string {
+  const query = toListingQueryString(filters, page);
+
+  return query ? `/listings?${query}` : "/listings";
 }
 
 /** Whether the user narrowed the results with search or the filter panel. */

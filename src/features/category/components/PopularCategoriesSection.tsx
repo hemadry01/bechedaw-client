@@ -3,15 +3,19 @@ import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { getCategories } from "../api";
+import { filterHomeCategories } from "../home";
 import { CategoryCard } from "./CategoryCard";
+
+/** Maximum categories shown on the home page. */
+const HOME_CATEGORIES_LIMIT = 5;
 
 function CategoryGridSkeleton() {
   return (
     <ul
-      className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+      className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
       aria-hidden="true"
     >
-      {Array.from({ length: 6 }, (_, index) => (
+      {Array.from({ length: HOME_CATEGORIES_LIMIT }, (_, index) => (
         <li
           key={index}
           className="h-[108px] animate-pulse rounded-xl bg-[#f5f6f8]"
@@ -38,14 +42,19 @@ function CategoriesEmpty() {
 }
 
 async function PopularCategories() {
-  const categories = await getCategories().catch(() => null);
+  const allCategories = await getCategories().catch(() => null);
 
-  if (!categories) return <CategoriesUnavailable />;
+  if (!allCategories) return <CategoriesUnavailable />;
+
+  const categories = filterHomeCategories(allCategories).slice(
+    0,
+    HOME_CATEGORIES_LIMIT
+  );
 
   if (categories.length === 0) return <CategoriesEmpty />;
 
   return (
-    <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {categories.map((category) => (
         <li key={category.id}>
           <CategoryCard category={category} />

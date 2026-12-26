@@ -4,13 +4,21 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ChevronRight, PackageSearch } from "lucide-react";
 
+import { PaginationNav } from "@/components/PaginationNav";
 import { getCategories, getCategoryBySlug } from "@/features/category/api";
 import { CategorySidebar } from "@/features/category/components/CategorySidebar";
 import { getListingsByCategory } from "@/features/listing/api";
 import { ListingCard } from "@/features/listing/components/ListingCard";
+import {
+  LISTINGS_PAGE_SIZE,
+  paginate,
+  parsePageNumber,
+  type ListingSearchParams,
+} from "@/features/listing/filters";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<ListingSearchParams>;
 };
 
 export async function generateMetadata({
@@ -51,7 +59,7 @@ function CategoryPageSkeleton() {
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 4 }, (_, index) => (
+            {Array.from({ length: LISTINGS_PAGE_SIZE }, (_, index) => (
               <div key={index} className="h-[290px] rounded-xl bg-[#f5f6f8]" />
             ))}
           </div>
@@ -69,7 +77,13 @@ function UnavailableMessage() {
   );
 }
 
-async function CategoryContent({ slug }: { slug: string }) {
+async function CategoryContent({
+  slug,
+  requestedPage,
+}: {
+  slug: string;
+  requestedPage: number;
+}) {
   const categories = await getCategories().catch(() => undefined);
 
   if (categories === undefined) return <UnavailableMessage />;
@@ -79,6 +93,7 @@ async function CategoryContent({ slug }: { slug: string }) {
   if (!category) notFound();
 
   const listings = await getListingsByCategory(category.id).catch(() => null);
+  const pageInfo = listings ? paginate(listings, requestedPage) : null;
 
   return (
     <>
@@ -160,7 +175,7 @@ async function CategoryContent({ slug }: { slug: string }) {
               <p className="mt-4 rounded-xl bg-[#f5f6f8] px-4 py-6 text-sm text-muted-foreground">
                 Listings are unavailable right now. Please try again later.
               </p>
-            ) : listings.length === 0 ? (
+            ) : !pageInfo || pageInfo.total === 0 ? (
               <div className="mt-4 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-12 text-center">
                 <PackageSearch
                   className="size-8 text-slate-300"
@@ -172,13 +187,26 @@ async function CategoryContent({ slug }: { slug: string }) {
                 </p>
               </div>
             ) : (
-              <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {listings.map((listing) => (
-                  <li key={listing.id}>
-                    <ListingCard listing={listing} />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {pageInfo.items.map((listing) => (
+                    <li key={listing.id}>
+                      <ListingCard listing={listing} />
+                    </li>
+                  ))}
+                </ul>
+
+                <PaginationNav
+                  page={pageInfo.page}
+                  totalPages={pageInfo.totalPages}
+                  ariaLabel={`${category.name} listings pagination`}
+                  buildHref={(page) =>
+                    page > 1
+                      ? `/categories/${category.slug}?page=${page}`
+                      : `/categories/${category.slug}`
+                  }
+                />
+              </>
             )}
           </section>
         </div>
@@ -187,13 +215,31 @@ async function CategoryContent({ slug }: { slug: string }) {
   );
 }
 
-export default function CategoryPage({ params }: CategoryPageProps) {
+async function CategoryContentLoader({
+  params,
+  searchParams,
+}: CategoryPageProps) {
+  const [{ slug }, queryParams] = await Promise.all([
+    params,
+    searchParams,
+  ]);
+
+  return (
+    <CategoryContent
+      slug={slug}
+      requestedPage={parsePageNumber(queryParams.page)}
+    />
+  );
+}
+
+export default function CategoryPage({
+  params,
+  searchParams,
+}: CategoryPageProps) {
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6 md:py-10">
       <Suspense fallback={<CategoryPageSkeleton />}>
-        {params.then(({ slug }) => (
-          <CategoryContent slug={slug} />
-        ))}
+        <CategoryContentLoader params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );

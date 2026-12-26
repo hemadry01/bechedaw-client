@@ -5,7 +5,17 @@ type ApiPayload<T> = {
   success?: boolean;
   message?: string;
   data?: T;
+  meta?: {
+    page?: number;
+    limit?: number;
+    total?: number;
+    totalPages?: number;
+    hasNextPage?: boolean;
+  };
 };
+
+/** Page size used when walking the paginated categories endpoint. */
+const CATEGORY_FETCH_LIMIT = 100;
 
 const NETWORK_ERROR =
   "Unable to reach the category service. Please try again.";
@@ -20,25 +30,42 @@ async function readPayload<T>(response: Response): Promise<ApiPayload<T>> {
  * mutations.
  */
 
-/** Returns every category, including inactive ones (admin view). */
+/**
+ * Returns every category, including inactive ones (admin view).
+ * Walks the paginated `/api/categories` endpoint until every page is loaded.
+ */
 export async function fetchAllCategories(): Promise<{
   categories: Category[];
   error?: string;
 }> {
   try {
-    const response = await fetch("/api/categories", { cache: "no-store" });
-    const payload = await readPayload<ApiCategory[]>(response);
+    const categories: Category[] = [];
+    let page = 1;
 
-    if (!response.ok || payload.success === false) {
-      return {
-        categories: [],
-        error: payload.message ?? "Could not load categories.",
-      };
+    for (;;) {
+      const response = await fetch(
+        `/api/categories?page=${page}&limit=${CATEGORY_FETCH_LIMIT}`,
+        { cache: "no-store" }
+      );
+      const payload = await readPayload<ApiCategory[]>(response);
+
+      if (!response.ok || payload.success === false) {
+        return {
+          categories: [],
+          error: payload.message ?? "Could not load categories.",
+        };
+      }
+
+      const batch = (payload.data ?? [])
+        .filter((category) => category?._id && category?.name)
+        .map(toCategory);
+
+      categories.push(...batch);
+
+      if (!payload.meta?.hasNextPage || batch.length === 0) break;
+
+      page += 1;
     }
-
-    const categories = (payload.data ?? [])
-      .filter((category) => category?._id && category?.name)
-      .map(toCategory);
 
     return { categories };
   } catch {

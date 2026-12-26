@@ -2,12 +2,20 @@ import { toCategory } from "./mappers";
 import type { ApiCategory, Category } from "./types";
 
 const API_BASE_URL = process.env.BASE_URL;
+/** Page size used when walking the paginated categories endpoint. */
+const CATEGORY_FETCH_LIMIT = 100;
 
 type CategoriesResponse = {
   data?: ApiCategory[];
+  meta?: {
+    hasNextPage?: boolean;
+  };
 };
 
-async function fetchCategoryList(url: string): Promise<Category[]> {
+async function fetchCategoryPage(url: string): Promise<{
+  categories: Category[];
+  hasNextPage: boolean;
+}> {
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
   });
@@ -19,11 +27,38 @@ async function fetchCategoryList(url: string): Promise<Category[]> {
   }
 
   const payload: ApiCategory[] | CategoriesResponse = await response.json();
-  const categories = Array.isArray(payload) ? payload : (payload.data ?? []);
-
-  return categories
+  const rawCategories = Array.isArray(payload)
+    ? payload
+    : (payload.data ?? []);
+  const categories = rawCategories
     .filter((category) => category?._id && category?.name)
     .map(toCategory);
+  const hasNextPage = Array.isArray(payload)
+    ? false
+    : (payload.meta?.hasNextPage ?? rawCategories.length >= CATEGORY_FETCH_LIMIT);
+
+  return { categories, hasNextPage };
+}
+
+/** Walks every page of the categories endpoint (max 100 per page). */
+async function fetchCategoryList(url: string): Promise<Category[]> {
+  const categories: Category[] = [];
+  let page = 1;
+
+  for (;;) {
+    const separator = url.includes("?") ? "&" : "?";
+    const result = await fetchCategoryPage(
+      `${url}${separator}page=${page}&limit=${CATEGORY_FETCH_LIMIT}`
+    );
+
+    categories.push(...result.categories);
+
+    if (!result.hasNextPage || result.categories.length === 0) break;
+
+    page += 1;
+  }
+
+  return categories;
 }
 
 /**

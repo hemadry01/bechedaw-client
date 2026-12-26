@@ -10,10 +10,15 @@ import {
   ListingsGridSkeleton,
 } from "@/features/listing/components/ListingsGrid";
 import { ListingsSort } from "@/features/listing/components/ListingsSort";
+import { PaginationNav } from "@/components/PaginationNav";
 import {
+  LISTINGS_PAGE_SIZE,
   hasActiveFilters,
+  paginate,
   parseListingFilters,
+  parsePageNumber,
   toListingQueryString,
+  toListingsHref,
   type ListingSearchParams,
 } from "@/features/listing/filters";
 
@@ -29,13 +34,19 @@ async function BrowseListings({
 }: {
   searchParams: Promise<ListingSearchParams>;
 }) {
-  const filters = parseListingFilters(await searchParams);
+  const params = await searchParams;
+  const filters = parseListingFilters(params);
+  const requestedPage = parsePageNumber(params.page);
 
   const [listings, categories, visibleListings] = await Promise.all([
     getListings().catch(() => null),
     getCategories().catch(() => []),
     getFilteredListings(filters).catch(() => null),
   ]);
+
+  const pageInfo = visibleListings
+    ? paginate(visibleListings, requestedPage)
+    : null;
 
   const locations = listings
     ? [
@@ -69,10 +80,11 @@ async function BrowseListings({
             >
               {filters.q ? `Results for “${filters.q}”` : "All Listings"}
             </h2>
-            {visibleListings !== null ? (
+            {pageInfo ? (
               <p className="mt-1 text-sm text-muted-foreground">
-                {visibleListings.length}{" "}
-                {visibleListings.length === 1 ? "listing" : "listings"} found
+                {pageInfo.total === 0
+                  ? "0 listings found"
+                  : `Showing ${pageInfo.startIndex}–${pageInfo.endIndex} of ${pageInfo.total} ${pageInfo.total === 1 ? "listing" : "listings"}`}
               </p>
             ) : null}
           </div>
@@ -82,7 +94,7 @@ async function BrowseListings({
 
         <div className="mt-5">
           <ListingsGrid
-            listings={visibleListings}
+            listings={pageInfo ? pageInfo.items : visibleListings}
             className={GRID_COLUMNS}
             emptyTitle={
               isFiltered
@@ -99,6 +111,15 @@ async function BrowseListings({
                 : undefined
             }
           />
+
+          {pageInfo ? (
+            <PaginationNav
+              page={pageInfo.page}
+              totalPages={pageInfo.totalPages}
+              ariaLabel="Listings pagination"
+              buildHref={(page) => toListingsHref(filters, page)}
+            />
+          ) : null}
         </div>
       </section>
     </div>
@@ -112,7 +133,10 @@ function BrowseListingsFallback() {
       <div className="min-w-0">
         <div className="h-7 w-40 animate-pulse rounded-md bg-[#f5f6f8]" />
         <div className="mt-5">
-          <ListingsGridSkeleton count={9} className={GRID_COLUMNS} />
+          <ListingsGridSkeleton
+            count={LISTINGS_PAGE_SIZE}
+            className={GRID_COLUMNS}
+          />
         </div>
       </div>
     </div>

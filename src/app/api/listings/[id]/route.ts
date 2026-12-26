@@ -93,36 +93,44 @@ export async function DELETE(
   const { id } = await params;
 
   try {
-    if (role !== "ADMIN") {
-      // Sellers may only remove listings that belong to them, verified
-      // against the backend record rather than the request.
-      const { payload: listingPayload } = await callListingsApi(
-        `/${encodeURIComponent(id)}`
+    // Resolve the listing's owner from the backend record rather than the
+    // request: sellers may only remove their own listings, and the backend
+    // delete endpoint scopes the removal to the owner's id.
+    const { payload: listingPayload } = await callListingsApi(
+      `/${encodeURIComponent(id)}`
+    );
+    const listing = (
+      listingPayload as { data?: { sellerId?: string } } | null
+    )?.data;
+
+    if (!listing) {
+      return NextResponse.json(
+        { success: false, message: "Listing not found." },
+        { status: 404 }
       );
-      const listing = (
-        listingPayload as { data?: { sellerId?: string } } | null
-      )?.data;
+    }
 
-      if (!listing) {
-        return NextResponse.json(
-          { success: false, message: "Listing not found." },
-          { status: 404 }
-        );
-      }
+    if (role !== "ADMIN" && String(listing.sellerId) !== session.user.id) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "You can only remove your own listings.",
+        },
+        { status: 403 }
+      );
+    }
 
-      if (String(listing.sellerId) !== session.user.id) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "You can only remove your own listings.",
-          },
-          { status: 403 }
-        );
-      }
+    const sellerId = String(listing.sellerId ?? "");
+
+    if (!sellerId) {
+      return NextResponse.json(
+        { success: false, message: "Listing owner is missing." },
+        { status: 409 }
+      );
     }
 
     const { payload, status } = await callListingsApi(
-      `/${encodeURIComponent(id)}`,
+      `/${encodeURIComponent(id)}?sellerId=${encodeURIComponent(sellerId)}`,
       { method: "DELETE" }
     );
 

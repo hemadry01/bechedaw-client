@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { PaginationNav } from "@/components/PaginationNav";
 import { getCategories } from "@/features/category/api";
 import { CategorySidebar } from "@/features/category/components/CategorySidebar";
 import { getListings } from "@/features/listing/api";
@@ -8,6 +9,12 @@ import {
   ListingsGrid,
   ListingsGridSkeleton,
 } from "@/features/listing/components/ListingsGrid";
+import {
+  LISTINGS_PAGE_SIZE,
+  paginate,
+  parsePageNumber,
+  type ListingSearchParams,
+} from "@/features/listing/filters";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -33,19 +40,24 @@ function CategoriesPageSkeleton() {
       <div className="min-w-0 animate-pulse">
         <div className="h-7 w-40 rounded bg-slate-100" />
         <div className="mt-5">
-          <ListingsGridSkeleton />
+          <ListingsGridSkeleton count={LISTINGS_PAGE_SIZE} />
         </div>
       </div>
     </div>
   );
 }
 
-async function CategoriesBrowser() {
+async function CategoriesBrowser({
+  requestedPage,
+}: {
+  requestedPage: number;
+}) {
   const [categories, listings] = await Promise.all([
     getCategories().catch(() => null),
     getListings().catch(() => null),
   ]);
 
+  const pageInfo = listings ? paginate(listings, requestedPage) : null;
   const hasCategories = Boolean(categories?.length);
 
   return (
@@ -75,7 +87,20 @@ async function CategoriesBrowser() {
           </div>
 
           <div className="mt-5">
-            <ListingsGrid listings={listings} />
+            <ListingsGrid
+              listings={pageInfo ? pageInfo.items : listings}
+            />
+
+            {pageInfo ? (
+              <PaginationNav
+                page={pageInfo.page}
+                totalPages={pageInfo.totalPages}
+                ariaLabel="Categories listings pagination"
+                buildHref={(page) =>
+                  page > 1 ? `/categories?page=${page}` : "/categories"
+                }
+              />
+            ) : null}
           </div>
         </section>
       </div>
@@ -83,11 +108,25 @@ async function CategoriesBrowser() {
   );
 }
 
-export default function CategoriesPage() {
+async function CategoriesPageContent({
+  searchParams,
+}: {
+  searchParams: Promise<ListingSearchParams>;
+}) {
+  const params = await searchParams;
+
+  return <CategoriesBrowser requestedPage={parsePageNumber(params.page)} />;
+}
+
+export default function CategoriesPage({
+  searchParams,
+}: {
+  searchParams: Promise<ListingSearchParams>;
+}) {
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6 md:py-10">
       <Suspense fallback={<CategoriesPageSkeleton />}>
-        <CategoriesBrowser />
+        <CategoriesPageContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

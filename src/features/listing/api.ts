@@ -11,9 +11,15 @@ const API_BASE_URL = process.env.BASE_URL;
 
 type ListingsResponse = {
   data?: ApiListing[];
+  meta?: {
+    hasNextPage?: boolean;
+  };
 };
 
-async function fetchListings(url: string): Promise<Listing[]> {
+async function fetchListingsPage(url: string): Promise<{
+  listings: Listing[];
+  hasNextPage: boolean;
+}> {
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
   });
@@ -25,11 +31,49 @@ async function fetchListings(url: string): Promise<Listing[]> {
   }
 
   const payload: ApiListing[] | ListingsResponse = await response.json();
-  const listings = Array.isArray(payload) ? payload : (payload.data ?? []);
-
-  return listings
+  const rawListings = Array.isArray(payload) ? payload : (payload.data ?? []);
+  const listings = rawListings
     .filter((listing) => listing?._id && listing?.title)
     .map(toListing);
+  const hasNextPage = Array.isArray(payload)
+    ? false
+    : (payload.meta?.hasNextPage ?? rawListings.length >= 100);
+
+  return { listings, hasNextPage };
+}
+
+async function fetchListings(url: string): Promise<Listing[]> {
+  return (await fetchListingsPage(url)).listings;
+}
+
+/**
+ * Walks every page of a listings endpoint (max 100 per page).
+ * Appends `page`/`limit` to the URL, preserving any existing query.
+ */
+async function fetchAllListingPages(baseUrl: string): Promise<Listing[]> {
+  const pageSize = 100;
+  const listings: Listing[] = [];
+  let page = 1;
+
+  for (;;) {
+    const separator = baseUrl.includes("?") ? "&" : "?";
+    const result = await fetchListingsPage(
+      `${baseUrl}${separator}page=${page}&limit=${pageSize}`
+    );
+
+    listings.push(...result.listings);
+
+    if (!result.hasNextPage || result.listings.length === 0) break;
+
+    page += 1;
+  }
+
+  return listings;
+}
+
+/** Walks every page of the listings API (max 100 per page). */
+async function fetchAllListings(): Promise<Listing[]> {
+  return fetchAllListingPages(`${API_BASE_URL}/api/v1/listings`);
 }
 
 /** Applies the storefront rules: hide unpublished listings, featured first. */
@@ -54,7 +98,7 @@ export async function getListings({
   limit,
   includeUnpublished = false,
 }: GetListingsOptions = {}): Promise<Listing[]> {
-  const listings = await fetchListings(`${API_BASE_URL}/api/v1/listings`);
+  const listings = await fetchAllListings();
   // The limit is applied after filtering so unpublished rows never eat slots.
   const visible = includeUnpublished ? listings : toStorefront(listings);
 
@@ -63,7 +107,7 @@ export async function getListings({
 
 /** Fetches the listings matching a keyword from the search endpoint. */
 export async function searchListings(keyword: string): Promise<Listing[]> {
-  const listings = await fetchListings(
+  const listings = await fetchAllListingPages(
     `${API_BASE_URL}/api/v1/listings/search?keyword=${encodeURIComponent(keyword)}`
   );
 
@@ -180,7 +224,9 @@ export async function getFilteredListings(
     : [undefined];
 
   const responses = await Promise.all(
-    conditions.map((condition) => fetchListings(toFilterUrl(filters, condition)))
+    conditions.map((condition) =>
+      fetchAllListingPages(toFilterUrl(filters, condition))
+    )
   );
 
   const listings = [

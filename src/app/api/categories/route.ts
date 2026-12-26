@@ -8,14 +8,18 @@ import {
 } from "@/features/category/server";
 
 /**
- * Lists every category (including inactive ones) from the Bechedaw API.
+ * Lists categories (including inactive ones) from the Bechedaw API.
+ * Supports `page` and `limit` query params (backend defaults to 12 per page)
+ * and returns the paginated `data` + `meta` payload.
  * The underlying endpoint is public, so no session is required.
  */
-export async function GET() {
+export async function GET(request: Request) {
   if (!API_BASE_URL) return serviceUnavailable();
 
+  const { search } = new URL(request.url);
+
   try {
-    const { payload, status } = await callCategoriesApi("");
+    const { payload, status } = await callCategoriesApi(search);
 
     return NextResponse.json(
       payload ?? {
