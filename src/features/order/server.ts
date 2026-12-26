@@ -3,8 +3,10 @@ import { ObjectId } from "mongodb";
 
 import { auth, db } from "@/lib/auth";
 import { getUserRole } from "@/lib/user-role";
+import { MAX_ORDER_QUANTITY as MAX_QUANTITY } from "./types";
 
 export const API_BASE_URL = process.env.BASE_URL;
+export const MAX_ORDER_QUANTITY = MAX_QUANTITY;
 
 export type OrderApiPayload = {
   success?: boolean;
@@ -120,6 +122,95 @@ async function findUsers(ids: ObjectId[]): Promise<UserDoc[]> {
       .toArray()) as UserDoc[];
   } catch {
     return [];
+  }
+}
+
+/**
+ * Updates the quantity (and derived total) of an unpaid pending order.
+ * The backend order API has no quantity endpoint, so this writes to the same
+ * `orders` collection that the backend and the payment routes use.
+ * Returns null when the order is missing, paid, or changed concurrently.
+ */
+export async function updateOrderQuantity(
+  orderId: string,
+  quantity: number
+): Promise<{ quantity: number; totalPrice: number } | null> {
+  if (!ObjectId.isValid(orderId)) return null;
+
+  try {
+    const order = (await db
+      .collection("orders")
+      .findOne({ _id: new ObjectId(orderId) })) as
+      | { quantity?: unknown; totalPrice?: unknown }
+      | null;
+
+    if (!order) return null;
+
+    const currentQuantity = Number(order.quantity);
+    const currentTotal = Number(order.totalPrice);
+
+    if (
+      !Number.isInteger(currentQuantity) ||
+      currentQuantity < 1 ||
+      !Number.isFinite(currentTotal) ||
+      currentTotal < 0
+    ) {
+      return null;
+    }
+
+    const unitPrice = currentTotal / currentQuantity;
+    const totalPrice = Math.round(unitPrice * quantity * 100) / 100;
+
+    const result = await db.collection("orders").updateOne(
+      {
+        _id: new ObjectId(orderId),
+        status: "pending",
+        paymentStatus: { $in: [null, "unpaid", "failed", "cancelled"] },
+        quantity: currentQuantity,
+        totalPrice: currentTotal,
+      },
+      {
+        $set: {
+          quantity,
+          totalPrice,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    return result.matchedCount > 0 ? { quantity, totalPrice } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cancels an unpaid pending order in the `orders` collection shared by the
+ * backend and payment routes. Returns false when the order is missing, paid,
+ * or changed concurrently.
+ */
+export async function cancelPendingOrder(orderId: string): Promise<boolean> {
+  if (!ObjectId.isValid(orderId)) return false;
+
+  try {
+    const result = await db.collection("orders").updateOne(
+      {
+        _id: new ObjectId(orderId),
+        status: "pending",
+        paymentStatus: { $in: [null, "unpaid", "failed", "cancelled"] },
+      },
+      {
+        $set: {
+          status: "cancelled",
+          paymentStatus: "cancelled",
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    return result.matchedCount > 0;
+  } catch {
+    return false;
   }
 }
 

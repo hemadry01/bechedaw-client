@@ -6,6 +6,9 @@ import { RefreshCw, ShoppingBag } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { PendingOrders } from "@/features/order/components/PendingOrders";
+import { usePendingOrdersActions } from "@/features/order/components/use-pending-orders";
+import { canPayOrder } from "@/features/payment/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
@@ -62,10 +65,30 @@ function orderNumber(id: string): string {
   return `#${id.slice(-8).toUpperCase()}`;
 }
 
-function MyPurchasesPanel() {
+function MyPurchasesPanel({ addedToPending }: { addedToPending?: boolean }) {
   const [orders, setOrders] = React.useState<Order[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+
+  const actions = usePendingOrdersActions({
+    returnTo: "/dashboard/seller/purchases",
+    onOrderUpdated: (orderId, quantity, totalPrice) => {
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === orderId ? { ...order, quantity, totalPrice } : order
+        )
+      );
+    },
+    onOrderCancelled: (orderId) => {
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === orderId
+            ? { ...order, status: "cancelled", paymentStatus: "cancelled" }
+            : order
+        )
+      );
+    },
+  });
 
   const load = React.useCallback(async () => {
     const result = await fetchMyOrders();
@@ -94,6 +117,10 @@ function MyPurchasesPanel() {
     setIsLoading(false);
   }
 
+  const pendingOrders = orders.filter(
+    (order) => order.status === "pending" && canPayOrder(order.paymentStatus)
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -120,12 +147,33 @@ function MyPurchasesPanel() {
         </Button>
       </header>
 
+      {addedToPending ? (
+        <Alert className="border-amber-200 bg-amber-50 text-amber-800">
+          <AlertTitle>Added to pending items</AlertTitle>
+          <AlertDescription className="text-amber-800/80">
+            Your item is saved as pending below. Adjust the quantity and proceed
+            with payment when you are ready.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {loadError && (
         <Alert className="border-slate-200 bg-slate-50 text-ink">
           <AlertTitle>Could not load your purchases</AlertTitle>
           <AlertDescription className="text-ink/75">{loadError}</AlertDescription>
         </Alert>
       )}
+
+      <PendingOrders
+        orders={pendingOrders}
+        busyOrderId={actions.busyOrderId}
+        savingOrderId={actions.savingOrderId}
+        cancellingOrderId={actions.cancellingOrderId}
+        error={actions.actionError}
+        onQuantityChange={actions.saveQuantity}
+        onPay={actions.pay}
+        onCancel={actions.cancel}
+      />
 
       <Card className="rounded-[18px] py-5 ring-hairline">
         <CardHeader className="px-7 pb-3">

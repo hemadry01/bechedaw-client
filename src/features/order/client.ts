@@ -112,6 +112,55 @@ export async function createOrder(
   }
 }
 
+/**
+ * Buyer: changes the quantity on a pending, unpaid order.
+ * The new total price is recalculated by the app's orders route.
+ */
+export async function updateOrderQuantity(
+  orderId: string,
+  quantity: number
+): Promise<{ quantity?: number; totalPrice?: number; error?: string }> {
+  try {
+    const response = await fetch(
+      `/api/orders/${encodeURIComponent(orderId)}/quantity`,
+      {
+        method: "PATCH",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ quantity }),
+      }
+    );
+    const payload = await readPayload(response);
+    const data = payload?.data as
+      | { quantity?: number; totalPrice?: number }
+      | undefined;
+
+    if (!response.ok) {
+      return {
+        error: payload?.message ?? "The quantity could not be updated.",
+      };
+    }
+
+    return {
+      quantity: Number(data?.quantity),
+      totalPrice: Number(data?.totalPrice),
+    };
+  } catch {
+    return { error: NETWORK_ERROR };
+  }
+}
+
+/** Buyer: cancels one of their own pending, unpaid orders. */
+export async function cancelOrder(
+  orderId: string
+): Promise<{ error?: string }> {
+  return mutate(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: "PATCH",
+  });
+}
+
 /** Admin: moves an order to another status. */
 export async function updateOrderStatus(
   id: string,

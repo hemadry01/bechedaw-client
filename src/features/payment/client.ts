@@ -8,16 +8,17 @@ type PaymentPayload = {
 const NETWORK_ERROR = "Unable to reach the payment service. Please try again.";
 
 /**
- * Starts a hosted SSLCommerz checkout for an order.
+ * Starts a hosted checkout for an order through the app's payment route,
+ * which forwards to the backend payment service.
  * The order id is verified against the session by the app's payment route.
- * `returnTo` is where the gateway sends the buyer back afterwards.
+ * `returnTo` is where the buyer should return afterwards.
  */
 export async function startSslcommerzPayment(
   orderId: string,
   options?: { returnTo?: string }
 ): Promise<{ gatewayUrl?: string; error?: string }> {
   try {
-    const response = await fetch("/api/payments/sslcommerz/init", {
+    const response = await fetch("/api/payments/initiate", {
       method: "POST",
       headers: {
         Accept: "application/json",

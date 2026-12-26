@@ -1,5 +1,8 @@
 import type { PaymentStatus } from "@/features/payment/types";
 
+/** Upper bound for the quantity a buyer can choose on an order. */
+export const MAX_ORDER_QUANTITY = 10;
+
 /** Every status the backend order API accepts. */
 export const ORDER_STATUSES = [
   "pending",

@@ -27,12 +27,13 @@ import {
 } from "@/components/ui/table";
 import { fetchMyOrders } from "@/features/order/client";
 import { summarizeOrders } from "@/features/order/mappers";
+import { PendingOrders } from "@/features/order/components/PendingOrders";
+import { usePendingOrdersActions } from "@/features/order/components/use-pending-orders";
 import {
   ORDER_STATUS_LABELS,
   type Order,
   type OrderStatus,
 } from "@/features/order/types";
-import { startSslcommerzPayment } from "@/features/payment/client";
 import { PaymentStatusBadge } from "@/features/payment/components/PaymentStatusBadge";
 import { canPayOrder } from "@/features/payment/types";
 import { cn } from "@/lib/utils";
@@ -96,12 +97,36 @@ function PaymentNotice({ result }: { result?: string }) {
   return null;
 }
 
-function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
+function MyOrdersPanel({
+  paymentResult,
+  addedToPending,
+}: {
+  paymentResult?: string;
+  addedToPending?: boolean;
+}) {
   const [orders, setOrders] = React.useState<Order[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [actionError, setActionError] = React.useState<string | null>(null);
-  const [payingId, setPayingId] = React.useState<string | null>(null);
+
+  const actions = usePendingOrdersActions({
+    returnTo: "/dashboard/orders",
+    onOrderUpdated: (orderId, quantity, totalPrice) => {
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === orderId ? { ...order, quantity, totalPrice } : order
+        )
+      );
+    },
+    onOrderCancelled: (orderId) => {
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === orderId
+            ? { ...order, status: "cancelled", paymentStatus: "cancelled" }
+            : order
+        )
+      );
+    },
+  });
 
   const load = React.useCallback(async () => {
     const result = await fetchMyOrders();
@@ -130,24 +155,14 @@ function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
     setIsLoading(false);
   }
 
-  async function handlePay(order: Order) {
-    if (payingId) return;
-
-    setPayingId(order.id);
-    setActionError(null);
-
-    const result = await startSslcommerzPayment(order.id);
-
-    setPayingId(null);
-
-    if (!result.gatewayUrl) {
-      setActionError(result.error ?? "Payment could not be started.");
-      return;
-    }
-
-    window.location.assign(result.gatewayUrl);
-  }
-
+  const pendingOrders = React.useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          order.status === "pending" && canPayOrder(order.paymentStatus)
+      ),
+    [orders]
+  );
   const summary = React.useMemo(() => summarizeOrders(orders), [orders]);
 
   return (
@@ -178,6 +193,16 @@ function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
 
       <PaymentNotice result={paymentResult} />
 
+      {addedToPending ? (
+        <Alert className="border-amber-200 bg-amber-50 text-amber-800">
+          <AlertTitle>Added to pending items</AlertTitle>
+          <AlertDescription className="text-amber-800/80">
+            Your item is saved as pending below. Adjust the quantity and proceed
+            with payment when you are ready.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="flex flex-wrap gap-2.5">
         <Badge className="h-7 rounded-full bg-teal-soft px-3 text-xs font-semibold text-teal">
           {summary.total} total
@@ -196,16 +221,6 @@ function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
         </Badge>
       </div>
 
-      {actionError && (
-        <Alert
-          variant="destructive"
-          className="border-destructive/30 bg-destructive/5"
-        >
-          <AlertTitle>Could not start the payment</AlertTitle>
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      )}
-
       {loadError && (
         <Alert className="border-slate-200 bg-slate-50 text-ink">
           <AlertTitle>Could not load your orders</AlertTitle>
@@ -214,6 +229,17 @@ function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
           </AlertDescription>
         </Alert>
       )}
+
+      <PendingOrders
+        orders={pendingOrders}
+        busyOrderId={actions.busyOrderId}
+        savingOrderId={actions.savingOrderId}
+        cancellingOrderId={actions.cancellingOrderId}
+        error={actions.actionError}
+        onQuantityChange={actions.saveQuantity}
+        onPay={actions.pay}
+        onCancel={actions.cancel}
+      />
 
       <Card className="rounded-[18px] py-5 ring-hairline">
         <CardHeader className="px-7 pb-3">
@@ -306,25 +332,7 @@ function MyOrdersPanel({ paymentResult }: { paymentResult?: string }) {
                       </Badge>
                     </TableCell>
                     <TableCell className="py-4 pr-0 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <PaymentStatusBadge status={order.paymentStatus} />
-                        {order.status !== "cancelled" &&
-                        canPayOrder(order.paymentStatus) ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => void handlePay(order)}
-                            disabled={payingId === order.id}
-                            className="h-7 rounded-full border-hairline px-2.5 text-[11px] font-semibold"
-                          >
-                            {payingId === order.id ? (
-                              <Spinner className="size-3" />
-                            ) : null}
-                            {order.paymentStatus === "unpaid" ? "Pay" : "Retry"}
-                          </Button>
-                        ) : null}
-                      </div>
+                      <PaymentStatusBadge status={order.paymentStatus} />
                     </TableCell>
                   </TableRow>
                 ))}

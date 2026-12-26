@@ -4,7 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { MyOrdersPanel } from "@/features/order/components/MyOrdersPanel";
 
 type MyOrdersPageProps = {
-  searchParams: Promise<{ payment?: string }>;
+  searchParams: Promise<{ payment?: string; added?: string }>;
 };
 
 function OrdersFallback() {
@@ -20,9 +20,11 @@ function OrdersFallback() {
  * Suspense boundary and the page shell can still be prerendered.
  */
 async function OrdersContent({ searchParams }: MyOrdersPageProps) {
-  const { payment } = await searchParams;
+  const { payment, added } = await searchParams;
 
-  return <MyOrdersPanel paymentResult={payment} />;
+  return (
+    <MyOrdersPanel paymentResult={payment} addedToPending={added === "pending"} />
+  );
 }
 
 const MyOrdersPage = ({ searchParams }: MyOrdersPageProps) => {

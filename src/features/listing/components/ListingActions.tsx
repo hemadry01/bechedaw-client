@@ -1,127 +1,145 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Heart, Minus, Plus, ShieldCheck } from "lucide-react";
+import { Clock, Heart, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { createOrder } from "@/features/order/client";
-import { startSslcommerzPayment } from "@/features/payment/client";
+import { createOrder, fetchMyOrders } from "@/features/order/client";
+import { MAX_ORDER_QUANTITY, type Order } from "@/features/order/types";
+import { canPayOrder } from "@/features/payment/types";
 import { useWishlistToggle } from "@/features/wishlist/hooks/use-wishlist-toggle";
 import { authClient, useSession } from "@/lib/auth-client";
-import { getUserRole } from "@/lib/user-role";
+import { getUserRole, type UserRole } from "@/lib/user-role";
 import { cn } from "@/lib/utils";
 
-/** Upper bound for the quantity stepper (no stock data from the API yet). */
-const MAX_QUANTITY = 10;
-
-const PRICE_FORMAT = new Intl.NumberFormat("en-US");
-
-function formatPrice(value: number): string {
-  return `৳ ${PRICE_FORMAT.format(value)}`;
+/** Where a signed-in buyer manages their pending items. */
+function pendingItemsHref(role?: UserRole | null): string {
+  switch (role) {
+    case "SELL":
+      return "/dashboard/seller/purchases";
+    case "ADMIN":
+      return "/dashboard/admin";
+    default:
+      return "/dashboard/orders";
+  }
 }
 
 /**
  * Primary actions on the listing details page.
- * Buy now opens a checkout dialog that places the order and hands the buyer to
- * SSLCommerz; the wishlist toggle requires a signed-in user. Guests are sent to
- * sign in and brought back to this listing afterwards.
+ * Buy now saves the item as a pending order on the buyer's dashboard without
+ * leaving this page; the buyer can then adjust the quantity and pay there.
+ * The wishlist toggle requires a signed-in user; guests are sent to sign in
+ * and brought back to this listing afterwards.
  */
 function ListingActions({
   listingId,
   title,
-  price,
 }: {
   listingId: string;
   title: string;
-  price: number;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const { data: session } = useSession();
   const [quantity, setQuantity] = React.useState(1);
+  const [isPlacing, setIsPlacing] = React.useState(false);
+  const [placedOrderId, setPlacedOrderId] = React.useState<string | null>(null);
+  const [userRole, setUserRole] = React.useState<string | null>(null);
+  const [orderError, setOrderError] = React.useState<string | null>(null);
   const {
     saved,
     isBusy: isWishlistBusy,
     error: wishlistError,
     toggle: toggleWishlist,
   } = useWishlistToggle(listingId);
-  const [checkoutOpen, setCheckoutOpen] = React.useState(false);
-  const [isPaying, setIsPaying] = React.useState(false);
-  const [paymentError, setPaymentError] = React.useState<string | null>(null);
-  const [placedOrderId, setPlacedOrderId] = React.useState<string | null>(null);
+
+  const isPending = Boolean(placedOrderId);
+  const dashboardHref = pendingItemsHref(
+    getUserRole(session?.user?.role ?? userRole)
+  );
+
+  // Restore the pending state when the buyer revisits this listing.
+  React.useEffect(() => {
+    if (!session?.user || isPending) return;
+
+    let active = true;
+
+    fetchMyOrders().then((result) => {
+      if (!active || result.error) return;
+
+      const existing = result.orders.find(
+        (order: Order) =>
+          order.listingId === listingId &&
+          order.status === "pending" &&
+          canPayOrder(order.paymentStatus)
+      );
+
+      if (existing) setPlacedOrderId(existing.id);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isPending, listingId, session?.user]);
 
   /**
-   * Returns true when the visitor is signed in. Otherwise redirects to the
-   * sign-in page with this listing as the post-login destination.
+   * Returns the signed-in user's role (via better-auth if the session is still
+   * loading). Otherwise redirects to sign-in with this listing as the
+   * post-login destination.
    */
-  async function ensureSignedIn(): Promise<boolean> {
-    if (session) return true;
+  async function ensureSignedIn(): Promise<string | null> {
+    if (session?.user) return session.user.role;
 
     try {
       // The session may still be loading; ask better-auth directly.
       const { data } = await authClient.getSession();
-      if (data?.session) return true;
+      if (data?.session) return data.user.role;
     } catch {
       // Fall through to the sign-in redirect when the session can't be checked.
     }
 
     router.push(`/sign-in?redirect=${encodeURIComponent(pathname)}`);
-    return false;
+    return null;
   }
 
   async function handleBuyNow() {
-    if (!(await ensureSignedIn())) return;
+    if (isPlacing || isPending) return;
 
-    setPaymentError(null);
-    setPlacedOrderId(null);
-    setCheckoutOpen(true);
-  }
+    const role = await ensureSignedIn();
+    if (role === null) return;
 
-  async function handlePayment() {
-    if (isPaying) return;
+    setUserRole(role);
+    setIsPlacing(true);
+    setOrderError(null);
 
-    setIsPaying(true);
-    setPaymentError(null);
+    // Reuse an existing pending order if one was just created in another tab.
+    const existing = await fetchMyOrders();
+    const pendingOrder = existing.orders.find(
+      (order: Order) =>
+        order.listingId === listingId &&
+        order.status === "pending" &&
+        canPayOrder(order.paymentStatus)
+    );
 
-    let orderId = placedOrderId;
-
-    if (!orderId) {
-      const result = await createOrder({ listingId, quantity });
-
-      if (result.error || !result.order) {
-        setIsPaying(false);
-        setPaymentError(result.error ?? "The order could not be placed.");
-        return;
-      }
-
-      orderId = result.order.id;
-      setPlacedOrderId(orderId);
-    }
-
-    const payment = await startSslcommerzPayment(orderId, {
-      returnTo:
-        getUserRole(session?.user?.role) === "SELL"
-          ? "/dashboard/seller/purchases"
-          : "/dashboard/orders",
-    });
-
-    if (!payment.gatewayUrl) {
-      setIsPaying(false);
-      setPaymentError(payment.error ?? "Payment could not be started.");
+    if (pendingOrder) {
+      setPlacedOrderId(pendingOrder.id);
+      setIsPlacing(false);
       return;
     }
 
-    window.location.assign(payment.gatewayUrl);
+    const result = await createOrder({ listingId, quantity });
+
+    if (result.error || !result.order) {
+      setIsPlacing(false);
+      setOrderError(result.error ?? "The item could not be added to your dashboard.");
+      return;
+    }
+
+    setPlacedOrderId(result.order.id);
+    setIsPlacing(false);
   }
 
   return (
@@ -138,7 +156,7 @@ function ListingActions({
           <button
             type="button"
             aria-label="Decrease quantity"
-            disabled={quantity <= 1}
+            disabled={isPending || quantity <= 1}
             onClick={() => setQuantity((value) => Math.max(1, value - 1))}
             className="flex size-9 items-center justify-center rounded-l-lg text-ink transition-colors outline-none hover:bg-[#f5f6f8] focus-visible:ring-3 focus-visible:ring-brand/25 disabled:pointer-events-none disabled:opacity-40"
           >
@@ -153,9 +171,9 @@ function ListingActions({
           <button
             type="button"
             aria-label="Increase quantity"
-            disabled={quantity >= MAX_QUANTITY}
+            disabled={isPending || quantity >= MAX_ORDER_QUANTITY}
             onClick={() =>
-              setQuantity((value) => Math.min(MAX_QUANTITY, value + 1))
+              setQuantity((value) => Math.min(MAX_ORDER_QUANTITY, value + 1))
             }
             className="flex size-9 items-center justify-center rounded-r-lg text-ink transition-colors outline-none hover:bg-[#f5f6f8] focus-visible:ring-3 focus-visible:ring-brand/25 disabled:pointer-events-none disabled:opacity-40"
           >
@@ -167,10 +185,22 @@ function ListingActions({
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Button
           type="button"
+          disabled={isPlacing || isPending}
           onClick={() => void handleBuyNow()}
-          className="h-11 rounded-lg bg-brand text-sm font-semibold text-brand-foreground hover:bg-brand-dark"
+          className={cn(
+            "h-11 rounded-lg text-sm font-semibold",
+            isPending
+              ? "bg-amber-100 text-amber-800 hover:bg-amber-100"
+              : "bg-brand text-brand-foreground hover:bg-brand-dark"
+          )}
         >
-          Buy now
+          {isPlacing ? <Spinner className="size-4" /> : null}
+          {isPending ? <Clock className="size-4" aria-hidden="true" /> : null}
+          {isPlacing
+            ? "Adding to dashboard…"
+            : isPending
+              ? "Pending in dashboard"
+              : "Buy now"}
         </Button>
         <Button
           type="button"
@@ -193,6 +223,28 @@ function ListingActions({
         </Button>
       </div>
 
+      {isPending ? (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          This item is saved as pending. Adjust the quantity and pay from{" "}
+          <Link
+            href={dashboardHref}
+            className="font-semibold underline underline-offset-2 outline-none hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            your dashboard
+          </Link>
+          .
+        </p>
+      ) : null}
+
+      {orderError ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
+        >
+          {orderError}
+        </p>
+      ) : null}
+
       {wishlistError ? (
         <p
           role="alert"
@@ -201,82 +253,6 @@ function ListingActions({
           {wishlistError}
         </p>
       ) : null}
-
-      <Dialog
-        open={checkoutOpen}
-        onOpenChange={(open) => {
-          if (!isPaying) setCheckoutOpen(open);
-        }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Checkout</DialogTitle>
-            <DialogDescription>
-              Review your order, then pay securely through SSLCommerz.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-3 text-sm">
-            <div className="flex items-start justify-between gap-4">
-              <span className="line-clamp-2 font-medium text-ink">{title}</span>
-              <span className="shrink-0 text-subtle">× {quantity}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-subtle">Unit price</span>
-              <span className="font-medium text-ink">{formatPrice(price)}</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3">
-              <span className="font-semibold text-ink">Total</span>
-              <span className="text-base font-bold text-ink">
-                {formatPrice(price * quantity)}
-              </span>
-            </div>
-          </div>
-
-          {placedOrderId ? (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Order #{placedOrderId.slice(-8).toUpperCase()} was saved. You can
-              retry the payment here or later from My orders.
-            </p>
-          ) : null}
-
-          {paymentError ? (
-            <p
-              role="alert"
-              className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive"
-            >
-              {paymentError}
-            </p>
-          ) : null}
-
-          <p className="flex items-center gap-1.5 text-xs text-subtle">
-            <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
-            You will be redirected to SSLCommerz to complete the payment.
-          </p>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isPaying}
-              onClick={() => setCheckoutOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={isPaying}
-              onClick={() => void handlePayment()}
-              className="bg-brand text-brand-foreground hover:bg-brand-dark"
-            >
-              {isPaying ? <Spinner className="size-4" /> : null}
-              {isPaying
-                ? "Starting payment…"
-                : `Pay ${formatPrice(price * quantity)}`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
