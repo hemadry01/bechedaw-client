@@ -3,7 +3,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Info } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Info,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,10 +30,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  type AuthUser,
-  setSession,
-} from "@/lib/client-auth";
+import { type AuthUser, setSession } from "@/lib/client-auth";
 import { getSafeRedirect } from "@/lib/redirect";
 import { cn } from "@/lib/utils";
 import { signIn } from "@/lib/auth-client";
@@ -63,7 +68,6 @@ declare global {
     google?: GoogleIdentity;
   }
 }
-
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -106,11 +110,9 @@ const SigninPage = () => {
   const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [errors, setErrors] = React.useState<FieldErrors>({});
-  const [noticeMessage, setNoticeMessage] = React.useState<string | null>(
-    null
-  );
+  const [noticeMessage, setNoticeMessage] = React.useState<string | null>(null);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
-    null
+    null,
   );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -141,7 +143,7 @@ const SigninPage = () => {
     setErrors((prev) => ({ ...prev, [field]: validateField(field) }));
   }
 
-  function completeSignIn(user: AuthUser, provider: "credentials" ) {
+  function completeSignIn(user: AuthUser, provider: "credentials") {
     setSession({
       userId: user.id,
       email: user.email,
@@ -175,21 +177,21 @@ const SigninPage = () => {
     setIsSubmitting(true);
 
     try {
-     const { data, error } = await signIn.email({
-       email: email.trim().toLowerCase(),
-       password,
-       rememberMe: true,
-       callbackURL: redirectTo,
-     });
+      const { data, error } = await signIn.email({
+        email: email.trim().toLowerCase(),
+        password,
+        rememberMe: true,
+        callbackURL: redirectTo,
+      });
 
-     if(error){
-      setNoticeMessage(error.message || "Invalid email or password.");
-      return;
-     }
-     setSuccessMessage("Signed in successfully. Redirecting...");
+      if (error) {
+        setNoticeMessage(error.message || "Invalid email or password.");
+        return;
+      }
+      setSuccessMessage("Signed in successfully. Redirecting...");
 
-     router.push(redirectTo);
-     router.refresh();
+      router.push(redirectTo);
+      router.refresh();
     } catch {
       setNoticeMessage("Unable to sign in right now. Please try again.");
     } finally {
@@ -197,11 +199,7 @@ const SigninPage = () => {
     }
   }
 
-  
-
-  async function handleGoogleSignIn() {
-  
-  }
+  async function handleGoogleSignIn() {}
 
   return (
     <main className="flex min-h-screen flex-1 items-center justify-center bg-[radial-gradient(circle_at_top,_var(--brand-soft),_transparent_55%)] px-4 py-10 sm:py-14">
@@ -368,9 +366,9 @@ const SigninPage = () => {
 
               <Button
                 type="submit"
-                disabled={isSubmitting }
+                disabled={isSubmitting}
                 className={cn(
-                  "h-10 w-full rounded-lg bg-brand text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark"
+                  "h-10 w-full rounded-lg bg-brand text-sm font-semibold text-brand-foreground shadow-sm shadow-brand/20 hover:bg-brand-dark",
                 )}
               >
                 {isSubmitting && <Spinner className="size-4" />}
@@ -389,6 +387,65 @@ const SigninPage = () => {
             </p>
           </CardContent>
         </Card>
+
+        <div className="mt-5 rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-[0_12px_35px_-24px_rgba(15,28,45,0.35)] backdrop-blur-sm">
+          <div className="mb-3 flex items-center justify-between gap-2 px-1">
+            <p className="text-xs font-semibold tracking-wide text-ink uppercase">
+              Demo accounts
+            </p>
+            <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+              For testing
+            </span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground shadow-sm shadow-brand/20">
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-ink">Admin</p>
+              </div>
+              <dl className="mt-3 space-y-1.5 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">Email</dt>
+                  <dd className="font-mono font-medium break-all text-ink">
+                    admin@gmail.com
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">Password</dt>
+                  <dd className="font-mono font-medium break-all text-ink">
+                    Admin2429
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink text-white shadow-sm shadow-ink/20">
+                  <Store className="size-4" aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-ink">Seller</p>
+              </div>
+              <dl className="mt-3 space-y-1.5 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">Email</dt>
+                  <dd className="font-mono font-medium break-all text-ink">
+                    seller@gmail.com
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">Password</dt>
+                  <dd className="font-mono font-medium break-all text-ink">
+                    Pa$$w0rd!
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   );
